@@ -161,6 +161,8 @@ pub struct Env {
     pub notify: Box<dyn Fn(&str, &str) + Send + Sync>,
     /// Whether a finished file is still on disk (tests say yes without looking).
     pub file_exists: Box<dyn Fn(&Path) -> bool + Send + Sync>,
+    /// The Dock icon's bar changed: draw it.
+    pub dock: Box<dyn Fn(crate::dock::Look) + Send + Sync>,
     /// Number on the Dock icon.
     pub badge: Box<dyn Fn(usize) + Send + Sync>,
     /// Really hold the Mac awake (a helper process); tests only look at `awake_wanted`.
@@ -177,6 +179,11 @@ impl Env {
             run_workers: true,
             read_inbox: true,
             file_exists: Box::new(|p| p.exists()),
+            dock: Box::new(|look| {
+                let (base, w, h) = crate::dock::decode_png(include_bytes!("../assets/icon-base-512.png"));
+                let img = crate::dock::render(&base, w, h, look);
+                crate::platform::set_dock_icon(&crate::dock::encode_png(&img, w, h));
+            }),
             notify: Box::new(crate::platform::notify),
             badge: Box::new(crate::platform::set_badge),
             hold_awake: true,
@@ -193,6 +200,7 @@ impl Env {
             run_workers: false,
             read_inbox: false,
             file_exists: Box::new(|_| true),
+            dock: Box::new(|_| {}),
             notify: Box::new(|_, _| {}),
             badge: Box::new(|_| {}),
             hold_awake: false,
@@ -262,6 +270,10 @@ pub struct App {
     reported: Option<std::collections::HashSet<(u64, bool)>>,
     badge_shown: usize,
     last_file_check: Option<Instant>,
+    dock_batch: crate::dock::Batch,
+    dock_look: Option<crate::dock::Look>,
+    last_dock: Option<Instant>,
+    focused: bool,
 }
 
 fn dark_of(ui: &egui::Ui) -> bool {
@@ -313,6 +325,10 @@ impl App {
             reported: None,
             badge_shown: 0,
             last_file_check: None,
+            dock_batch: crate::dock::Batch::default(),
+            dock_look: None,
+            last_dock: None,
+            focused: true,
         };
         apply_style(ctx);
         app.apply_theme(ctx);
@@ -1577,6 +1593,14 @@ impl App {
             }
         }
         self.reported = Some(now);
+        if self.last_dock.is_none_or(|t| t.elapsed() >= Duration::from_millis(500)) {
+            self.last_dock = Some(Instant::now());
+            let look = self.dock_batch.look(&items, Instant::now(), self.focused);
+            if self.dock_look != Some(look) {
+                self.dock_look = Some(look);
+                (self.env.dock)(look);
+            }
+        }
         let active = Counts::of(items.iter()).active();
         if active != self.badge_shown {
             self.badge_shown = active;
@@ -1689,6 +1713,7 @@ impl App {
             });
         }
         self.menu_actions(ctx);
+        self.focused = ctx.input(|i| i.focused);
         self.check_files();
         self.watch_states();
         self.close_request(ctx);

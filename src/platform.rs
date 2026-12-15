@@ -81,3 +81,22 @@ impl Drop for AwakeLock {
         let _ = self.0.wait();
     }
 }
+
+/// Replace the Dock icon picture (PNG bytes). Must run on the main thread; no-op outside a bundle.
+#[cfg(target_os = "macos")]
+pub fn set_dock_icon(png: &[u8]) {
+    use objc2::{AnyThread, MainThreadMarker};
+    use objc2_app_kit::{NSApplication, NSImage};
+    use objc2_foundation::NSData;
+    if !in_bundle() {
+        return;
+    }
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let data = NSData::with_bytes(png);
+    if let Some(img) = NSImage::initWithData(NSImage::alloc(), &data) {
+        unsafe { NSApplication::sharedApplication(mtm).setApplicationIconImage(Some(&img)) };
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn set_dock_icon(_png: &[u8]) {}

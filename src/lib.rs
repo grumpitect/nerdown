@@ -1,4 +1,5 @@
 pub mod app;
+pub mod dock;
 pub mod engine;
 pub mod inbox;
 pub mod menu;

@@ -522,3 +522,31 @@ fn a_finished_row_whose_file_was_deleted_says_missing_and_can_be_downloaded_agai
     cleanup("missing");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_dock_icon_follows_real_progress_and_ends_green() {
+    use nerdload::dock::Look;
+    let seen = Arc::new(Mutex::new(Vec::<Look>::new()));
+    let mut env = Env::test();
+    let s = seen.clone();
+    env.dock = Box::new(move |l| s.lock().unwrap().push(l));
+    let mut h = harness("dock", 900.0, 560.0, vec![downloading(1, "a.iso"), item(2, "old.zip", State::Done)], env);
+    assert_eq!(*seen.lock().unwrap(), vec![Look::Amber(58)], "3.4 of 5.8 GB");
+    h.state_mut().set_item_state(1, State::Done);
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    h.run();
+    assert_eq!(seen.lock().unwrap().last(), Some(&Look::Green));
+    cleanup("dock");
+}
+
+#[test]
+fn a_list_of_only_old_finished_rows_leaves_the_icon_idle() {
+    use nerdload::dock::Look;
+    let seen = Arc::new(Mutex::new(Vec::<Look>::new()));
+    let mut env = Env::test();
+    let s = seen.clone();
+    env.dock = Box::new(move |l| s.lock().unwrap().push(l));
+    let _h = harness("dockidle", 900.0, 560.0, vec![item(1, "old.zip", State::Done)], env);
+    assert_eq!(*seen.lock().unwrap(), vec![Look::Idle]);
+    cleanup("dockidle");
+}

@@ -348,3 +348,11 @@ The window follows docs/mockups/option-a-spec.md (sections 2 to 15, 18, 19). Whe
 - Expired link (401, 403, 410): the row menu offers "New Link…", which keeps the part file and lets the engine revalidate.
 - Verify Checksum…: SHA-256, SHA-1 or MD5, chosen from the pasted length; a match is remembered and shown as "Verified" on the row.
 - Settings scrolls when the window is short; Done stays visible. A contrast test pins readable text and control edges in both themes.
+
+## Missing files and the Dock progress icon (2026-12-15)
+- A finished row whose file is gone says "Missing", offers Redownload (start again) and Remove; checked every 2 s.
+- Dock icon: the monogram's bar is a track (x 280, y 740, 464 x 88 on the 1024 grid) with a fill drawn in code. Progress is
+  bytes done over bytes total for the batch (everything active since the Dock was last idle), so it never steps back when one
+  finishes. Amber while downloading, dim full amber when sizes are unknown, grey when paused or only retrying, red when a
+  batch ended with a failure (until the window is focused) and full red for a full disk, green for 3 s when the batch ends,
+  an empty track when idle. The bundled icon shows the empty track so it never implies a download.

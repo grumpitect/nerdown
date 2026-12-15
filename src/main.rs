@@ -25,11 +25,6 @@ fn main() -> eframe::Result {
 
 /// The window and Dock icon. Without this eframe puts its own default icon over the bundle's.
 fn app_icon() -> eframe::egui::IconData {
-    let mut reader = png::Decoder::new(std::io::Cursor::new(include_bytes!("../assets/icon-256.png")))
-        .read_info()
-        .expect("icon png");
-    let mut buf = vec![0; reader.output_buffer_size().expect("icon size")];
-    let info = reader.next_frame(&mut buf).expect("icon frame");
-    buf.truncate(info.buffer_size());
-    eframe::egui::IconData { rgba: buf, width: info.width, height: info.height }
+    let (rgba, width, height) = nerdload::dock::decode_png(include_bytes!("../assets/icon-256.png"));
+    eframe::egui::IconData { rgba, width, height }
 }
