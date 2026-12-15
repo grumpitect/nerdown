@@ -1,4 +1,4 @@
-mod app;
+use nerdload::app;
 
 fn main() -> eframe::Result {
     app::mark_start();
@@ -7,6 +7,9 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title("nerdload")
+            .with_fullsize_content_view(true)
+            .with_title_shown(false)
+            .with_titlebar_shown(false)
             .with_inner_size([900.0, 560.0])
             .with_min_inner_size([640.0, 400.0]),
         persist_window: true,

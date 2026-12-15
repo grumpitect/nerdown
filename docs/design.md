@@ -306,3 +306,17 @@ Firefox, Safari and other Chromium browsers are not registered (only Google Chro
   nothing is active. The Add dialog ignores a click on its backdrop (Escape or Cancel closes it). Show in folder selects the file.
 - Known limits: Arabic and other joined scripts show without letter joining (egui has no shaping). Keyboard shortcuts on a
   selected row were not exercised by the UI driver (it cannot move the pointer), the code path is small.
+
+## Option A v3, phase 1 slice A (2026-12-15)
+
+The window follows docs/mockups/option-a-spec.md (sections 2 to 15, 18, 19). Where this build differs, on purpose:
+- Settings is still a modal with a Done button. The spec's own window needs a native viewport that has not been checked on
+  macOS yet; the spec allows the modal as the fallback.
+- The window code lives in the library (`nerdload::app`) so tests can run it. `App::with` takes an explicit state path and an
+  `Env` (clipboard, open, reveal, folder picker, worker and inbox switches). `Env::test` is empty and inert, so no test reads
+  the real clipboard or opens a file.
+- What a row says is in `view.rs` (pure, unit tested). Layout is in `app.rs` (`Grid`), one set of x positions per list width.
+- Tests: `tests/ui.rs` runs the whole window with egui_kittest and finds controls by accessible name (`Pause NAME`,
+  `Cancel NAME`, `More actions for NAME`, one summary label per row). Test fonts lack symbols such as the command sign, so the
+  harness allows missing glyphs; the real app draws them from system fonts (checked by screenshot).
+- Painted text has no accessibility node of its own, so rows, the status bar and dialogs add nodes by hand (`name_node`).

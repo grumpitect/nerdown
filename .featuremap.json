@@ -10,17 +10,17 @@
   "private_words": ".private-words",
   "drift": [
     {
-      "name": "controls with tooltips",
+      "name": "toolbar tooltips",
       "kind": "control",
       "files": "src/app.rs",
       "pattern": "on_hover_text\\((\"[^\"]+\")\\)",
       "match": "token"
     },
     {
-      "name": "row buttons",
+      "name": "row action tips",
       "kind": "control",
-      "files": "src/app.rs",
-      "pattern": "b\\(ui, \"[^\"]+\", (\"[^\"]+\"),",
+      "files": "src/view.rs",
+      "pattern": "tip!\\((\"[^\"]+\")\\)",
       "match": "token"
     }
   ]

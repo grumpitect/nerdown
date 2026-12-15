@@ -42,6 +42,9 @@ pub struct Item {
     pub cookie: Option<String>,
     #[serde(default)]
     pub user_agent: Option<String>,
+    /// When it finished, in seconds since 1970 (shown as "Today 14:02").
+    #[serde(default)]
+    pub finished_at: Option<u64>,
     #[serde(skip)]
     pub speed: f64,
     /// When a download that lost its connection may start again, and how many times it did.
@@ -70,6 +73,7 @@ impl Item {
             referer: None,
             cookie: None,
             user_agent: None,
+            finished_at: None,
             speed: 0.0,
             retry_at: None,
             retries: 0,
@@ -120,6 +124,7 @@ pub fn run_with(item: Shared, stop: Arc<AtomicBool>, delays: &[u64], stall: Dura
         Ok(true) => {
             it.state = State::Done;
             it.cookie = None;
+            it.finished_at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_secs());
             it.retry_at = None;
         }
         Ok(false) => {} // stopped by the user; the caller already set the state

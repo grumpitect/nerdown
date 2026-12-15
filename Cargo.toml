@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 arboard = "3.7.0"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 dirs = "7.0.0"
 eframe = { version = "0.38.0", default-features = false, features = ["glow", "default_fonts", "accesskit", "system_fonts"] }
 open = "5.4.5"
@@ -17,6 +18,7 @@ url = "2.5.9"
 
 [dev-dependencies]
 url = "2.5.9"
+egui_kittest = "0.38.0"
 
 [profile.release]
 opt-level = 3

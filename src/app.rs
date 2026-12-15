@@ -1,12 +1,15 @@
-//! The desktop window: toolbar, download list, Add and Settings dialogs.
+//! The desktop window: merged toolbar, the download grid, status bar and dialogs.
+//! Layout numbers come from docs/mockups/option-a-spec.md. What a row says lives in view.rs.
 #![allow(deprecated)]
 
-use eframe::egui::{self, Color32, RichText};
-use nerdload::engine::{self, Item, Shared, State};
-use nerdload::inbox;
-use nerdload::store::{self, Saved, Settings, Theme};
-use nerdload::urls::parse_urls;
-use std::path::PathBuf;
+use crate::engine::{self, Item, Shared, State};
+use crate::inbox;
+use crate::store::{self, Saved, Settings, Theme};
+use crate::urls::parse_urls;
+use crate::view::{self, Act, ClipFill, Counts, Dot};
+use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, vec2};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -18,17 +21,175 @@ pub fn mark_start() {
     let _ = START.set(Instant::now());
 }
 
+const ROW_H: f32 = 76.0;
+const PAD: f32 = 20.0;
+
+// ---------------------------------------------------------------- colours
+
+/// The colour tokens of the spec, section 20.
+#[derive(Clone, Copy)]
+pub struct Tok {
+    pub bg: Color32,
+    pub bg2: Color32,
+    pub bg3: Color32,
+    pub btn: Color32,
+    pub bline: Color32,
+    pub line: Color32,
+    pub hair: Color32,
+    pub text: Color32,
+    pub weak: Color32,
+    pub accent: Color32,
+    pub onaccent: Color32,
+    pub paused: Color32,
+    pub done: Color32,
+    pub fail: Color32,
+    pub fail_soft: Color32,
+    pub fail_ink: Color32,
+    pub accent_soft: Color32,
+    pub sel: Color32,
+    pub hover: Color32,
+    pub track: Color32,
+    pub stripe: Color32,
+    pub field: Color32,
+}
+
+const fn c(h: u32) -> Color32 {
+    Color32::from_rgb((h >> 16) as u8, (h >> 8) as u8, h as u8)
+}
+
+pub fn tok(dark: bool) -> Tok {
+    if dark {
+        Tok {
+            bg: c(0x1E1E20), bg2: c(0x252528), bg3: c(0x323236), btn: c(0x2A2A2E), bline: c(0x7C7C84), line: c(0x3A3A3F),
+            hair: c(0x2E2E32), text: c(0xECECEF), weak: c(0xA6A6AE), accent: c(0x5AA9FF), onaccent: c(0x08182B),
+            paused: c(0xE5B550), done: c(0x5CC98A), fail: c(0xFF7B72), fail_soft: c(0x3F2422), fail_ink: c(0xFF9189),
+            accent_soft: c(0x1D3249), sel: c(0x233244), hover: c(0x26262A), track: c(0x3A3A40), stripe: c(0x55555C), field: c(0x161618),
+        }
+    } else {
+        Tok {
+            bg: c(0xFFFFFF), bg2: c(0xF5F5F7), bg3: c(0xE6E6EB), btn: c(0xF5F5F7), bline: c(0x888892), line: c(0xD6D6DC),
+            hair: c(0xE9E9ED), text: c(0x1D1D1F), weak: c(0x575761), accent: c(0x1A63C2), onaccent: c(0xFFFFFF),
+            paused: c(0x875A00), done: c(0x17773A), fail: c(0xC4202B), fail_soft: c(0xFDEDEC), fail_ink: c(0xA01A24),
+            accent_soft: c(0xE8F1FC), sel: c(0xEDF3FC), hover: c(0xF6F6F8), track: c(0xE1E1E7), stripe: c(0xB9B9C1), field: c(0xFFFFFF),
+        }
+    }
+}
+
+/// Fonts sizes, spacing and colours for both themes, set once.
+pub fn apply_style(ctx: &egui::Context) {
+    use egui::{FontFamily::Proportional, FontFamily::Monospace, TextStyle};
+    for (theme, dark) in [(egui::Theme::Dark, true), (egui::Theme::Light, false)] {
+        let t = tok(dark);
+        ctx.style_mut_of(theme, |s| {
+            s.text_styles = [
+                (TextStyle::Body, FontId::new(14.0, Proportional)),
+                (TextStyle::Button, FontId::new(13.5, Proportional)),
+                (TextStyle::Small, FontId::new(12.5, Proportional)),
+                (TextStyle::Heading, FontId::new(18.0, Proportional)),
+                (TextStyle::Monospace, FontId::new(12.5, Monospace)),
+            ]
+            .into();
+            s.spacing.button_padding = vec2(16.0, 6.0);
+            s.spacing.interact_size.y = 30.0;
+            s.spacing.item_spacing = vec2(12.0, 8.0);
+            s.spacing.scroll = egui::style::ScrollStyle::floating();
+            let v = &mut s.visuals;
+            v.panel_fill = t.bg;
+            v.window_fill = t.bg;
+            v.extreme_bg_color = t.field;
+            v.faint_bg_color = t.bg2;
+            v.window_stroke = Stroke::new(1.0, t.line);
+            v.window_corner_radius = 12.0.into();
+            v.menu_corner_radius = 10.0.into();
+            v.hyperlink_color = t.accent;
+            v.weak_text_color = Some(t.weak);
+            v.selection.bg_fill = t.accent_soft;
+            v.selection.stroke = Stroke::new(1.0, t.accent);
+            for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active] {
+                w.corner_radius = 7.0.into();
+                w.fg_stroke.color = t.text;
+            }
+            v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, t.hair);
+            v.widgets.inactive.weak_bg_fill = t.btn;
+            v.widgets.inactive.bg_fill = t.btn;
+            v.widgets.inactive.bg_stroke = Stroke::new(1.0, t.bline);
+            v.widgets.hovered.weak_bg_fill = t.bg3;
+            v.widgets.hovered.bg_fill = t.bg3;
+            v.widgets.hovered.bg_stroke = Stroke::new(1.0, t.bline);
+            v.widgets.active.weak_bg_fill = t.line;
+            v.widgets.active.bg_fill = t.line;
+            v.widgets.active.bg_stroke = Stroke::new(1.0, t.bline);
+        });
+    }
+}
+
+// ---------------------------------------------------------------- state
+
 struct Entry {
     item: Shared,
     stop: Arc<AtomicBool>,
     alive: Arc<AtomicBool>,
 }
 
+impl Entry {
+    fn new(item: Item) -> Self {
+        Entry { item: Arc::new(Mutex::new(item)), stop: Arc::new(AtomicBool::new(false)), alive: Arc::new(AtomicBool::new(false)) }
+    }
+}
+
 #[derive(Default)]
 struct AddDialog {
     text: String,
     clip_status: String,
+    clip_ok: bool,
     notice: String,
+    focus_done: bool,
+}
+
+/// Which things in the machine around the window the app may touch. Tests swap these,
+/// so no test ever reads the real clipboard or opens a real file.
+pub struct Env {
+    pub clipboard: Box<dyn Fn() -> Option<String> + Send + Sync>,
+    pub open: Box<dyn Fn(&Path) -> bool + Send + Sync>,
+    pub reveal: Box<dyn Fn(&Path) -> bool + Send + Sync>,
+    pub pick_folder: Box<dyn Fn(&Path) -> Option<PathBuf> + Send + Sync>,
+    /// Start download threads for queued items.
+    pub run_workers: bool,
+    /// Take jobs from the browser inbox.
+    pub read_inbox: bool,
+}
+
+impl Env {
+    pub fn real() -> Env {
+        Env {
+            clipboard: Box::new(|| arboard::Clipboard::new().and_then(|mut c| c.get_text()).ok()),
+            open: Box::new(|p| open::that(p).is_ok()),
+            reveal: Box::new(|p| std::process::Command::new("/usr/bin/open").arg("-R").arg(p).status().is_ok()),
+            pick_folder: Box::new(|dir| rfd::FileDialog::new().set_directory(dir).pick_folder()),
+            run_workers: true,
+            read_inbox: true,
+        }
+    }
+
+    /// For tests: nothing leaves the process. The clipboard is empty, nothing opens.
+    pub fn test() -> Env {
+        Env {
+            clipboard: Box::new(|| Some(String::new())),
+            open: Box::new(|_| true),
+            reveal: Box::new(|_| true),
+            pick_folder: Box::new(|_| None),
+            run_workers: false,
+            read_inbox: false,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Pick {
+    Act(Act),
+    CopyLink,
+    CopyPath,
+    Remove,
 }
 
 pub struct App {
@@ -36,102 +197,73 @@ pub struct App {
     settings: Settings,
     next_id: u64,
     state_path: PathBuf,
+    pub env: Env,
     add: Option<AddDialog>,
     settings_open: bool,
-    cancel_confirm: Option<u64>,
+    /// A cancel or delete waiting for the user's answer: row id.
+    confirm: Option<(u64, Act)>,
     selected: Option<u64>,
+    filter: String,
+    focus_filter: bool,
+    /// Row menu: row id and where it opened.
+    menu: Option<(u64, Pos2)>,
+    menu_frame: u64,
     message: Option<(String, Instant)>,
     last_save: Instant,
     dirty_hash: String,
     last_sig: Vec<(u64, u8, String, bool)>,
     last_inbox: Option<Instant>,
+    /// Space left of the toolbar for the window buttons (78 when the title bar is merged in).
+    pub toolbar_inset: f32,
+    cut_cache: HashMap<(String, u32), String>,
+    scroll_y: f32,
+    view_h: f32,
+    scroll_to: Option<usize>,
 }
 
-fn fmt_bytes(b: f64) -> String {
-    let (v, u) = if b >= 1e9 { (b / 1e9, "GB") } else if b >= 1e6 { (b / 1e6, "MB") } else if b >= 1e3 { (b / 1e3, "kB") } else { (b, "B") };
-    if u == "B" { format!("{v:.0} B") } else { format!("{v:.1} {u}") }
-}
-
-fn fmt_eta(secs: u64) -> String {
-    if secs < 60 { format!("{secs} s left") } else if secs < 3600 { format!("{} min left", secs / 60) } else { format!("{} h {} min left", secs / 3600, (secs % 3600) / 60) }
-}
-
-fn color(dark: bool, kind: &str) -> Color32 {
-    match (kind, dark) {
-        ("accent", true) => Color32::from_rgb(0x5A, 0xA9, 0xFF),
-        ("accent", false) => Color32::from_rgb(0x1F, 0x6F, 0xD1),
-        ("paused", true) => Color32::from_rgb(0xE5, 0xB5, 0x50),
-        ("paused", false) => Color32::from_rgb(0x9A, 0x67, 0x00),
-        ("done", true) => Color32::from_rgb(0x5C, 0xC9, 0x8A),
-        ("done", false) => Color32::from_rgb(0x1A, 0x7F, 0x37),
-        (_, true) => Color32::from_rgb(0xFF, 0x7B, 0x72),
-        (_, false) => Color32::from_rgb(0xCF, 0x22, 0x2E),
-    }
-}
-
-/// Secondary text. egui's default grey is under 3:1 on both themes; this one is over 4.5:1.
-fn weak(dark: bool) -> Color32 {
-    if dark { Color32::from_rgb(0xA6, 0xA6, 0xAE) } else { Color32::from_rgb(0x5A, 0x5A, 0x64) }
-}
-
-/// A failure in plain words. The raw text stays in the hover tip.
-fn friendly(e: &str) -> String {
-    if let Some(rest) = e.strip_prefix("server replied ") {
-        let code = rest.split_whitespace().next().unwrap_or("");
-        return if code.starts_with('5') {
-            format!("The server had a problem (HTTP {code}). Try again later.")
-        } else {
-            format!("The server refused the download (HTTP {code}).")
-        };
-    }
-    if e.starts_with("request failed") {
-        "Could not reach the server. Check your connection.".into()
-    } else if e.starts_with("read failed") || e.starts_with("connection ended early") {
-        "The connection was interrupted.".into()
-    } else if e.starts_with("cannot ") || e.starts_with("write failed") {
-        "Could not save the file. Check the folder and free space.".into()
-    } else if e == "the file changed on the server" {
-        "The file changed on the server. Cancel and add it again.".into()
-    } else if e.starts_with("server rejected") {
-        "The server would not let the download continue. Cancel and add it again.".into()
-    } else {
-        e.to_string()
-    }
-}
-
-fn clipboard_links() -> Result<Vec<String>, ()> {
-    let text = arboard::Clipboard::new().and_then(|mut c| c.get_text()).map_err(|_| ())?;
-    Ok(parse_urls(&text).map(|v| v.iter().map(|u| u.to_string()).collect()).unwrap_or_default())
+fn dark_of(ui: &egui::Ui) -> bool {
+    ui.visuals().dark_mode
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    /// The real app: state from disk, real clipboard and Finder.
+    pub fn new(ctx: &egui::Context) -> Self {
         if std::env::var_os("NERDLOAD_TIMING").is_some() {
             eprintln!("app new at {} ms", START.get().map_or(0, |t| t.elapsed().as_millis()));
         }
         let state_path = store::default_path();
         let saved = store::load(&state_path);
-        let entries = saved
-            .items
-            .into_iter()
-            .map(|i| Entry { item: Arc::new(Mutex::new(i)), stop: Arc::new(AtomicBool::new(false)), alive: Arc::new(AtomicBool::new(false)) })
-            .collect();
+        Self::with(ctx, state_path, saved, Env::real())
+    }
+
+    pub fn with(ctx: &egui::Context, state_path: PathBuf, saved: Saved, env: Env) -> Self {
         let app = App {
-            entries,
+            entries: saved.items.into_iter().map(Entry::new).collect(),
             settings: saved.settings,
             next_id: saved.next_id.max(1),
             state_path,
+            env,
             add: None,
             settings_open: false,
-            cancel_confirm: None,
+            confirm: None,
             selected: None,
+            filter: String::new(),
+            focus_filter: false,
+            menu: None,
+            menu_frame: 0,
             message: None,
             last_save: Instant::now(),
             dirty_hash: String::new(),
             last_sig: Vec::new(),
             last_inbox: None,
+            toolbar_inset: PAD,
+            cut_cache: HashMap::new(),
+            scroll_y: 0.0,
+            view_h: 400.0,
+            scroll_to: None,
         };
-        app.apply_theme(&cc.egui_ctx);
+        apply_style(ctx);
+        app.apply_theme(ctx);
         app
     }
 
@@ -143,12 +275,50 @@ impl App {
         });
     }
 
-    fn snapshot(&self) -> Saved {
-        Saved {
-            settings: self.settings.clone(),
-            items: self.entries.iter().map(|e| e.item.lock().unwrap().clone()).collect(),
-            next_id: self.next_id,
+    // ------------------------------------------------------------ test and tool helpers
+
+    pub fn push_item(&mut self, item: Item) {
+        self.next_id = self.next_id.max(item.id + 1);
+        self.entries.push(Entry::new(item));
+    }
+
+    pub fn items(&self) -> Vec<Item> {
+        self.entries.iter().map(|e| e.item.lock().unwrap().clone()).collect()
+    }
+
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    pub fn is_add_open(&self) -> bool {
+        self.add.is_some()
+    }
+
+    pub fn add_text(&self) -> Option<String> {
+        self.add.as_ref().map(|d| d.text.clone())
+    }
+
+    pub fn filter_text(&self) -> &str {
+        &self.filter
+    }
+
+    pub fn open_add(&mut self) {
+        let mut d = AddDialog::default();
+        if self.settings.read_clipboard_on_add {
+            let text = (self.env.clipboard)();
+            let fill = view::classify_clipboard(text.as_deref());
+            let (kind, msg) = view::clip_status(&fill);
+            d.clip_ok = kind == "ok";
+            d.clip_status = msg;
+            if let ClipFill::Links(v) = fill {
+                d.text = v.join("\n");
+            }
         }
+        self.add = Some(d);
+    }
+
+    fn snapshot(&self) -> Saved {
+        Saved { settings: self.settings.clone(), items: self.items(), next_id: self.next_id }
     }
 
     fn save_if_changed(&mut self, force: bool) {
@@ -174,10 +344,7 @@ impl App {
             }
             let item = Item::new(self.next_id, &url, self.settings.download_dir.clone());
             self.next_id += 1;
-            self.entries.insert(
-                0,
-                Entry { item: Arc::new(Mutex::new(item)), stop: Arc::new(AtomicBool::new(false)), alive: Arc::new(AtomicBool::new(false)) },
-            );
+            self.entries.insert(0, Entry::new(item));
             added += 1;
         }
         (added, skipped)
@@ -200,13 +367,13 @@ impl App {
         item.user_agent = job.user_agent;
         let name = item.filename.clone();
         self.next_id += 1;
-        self.entries.insert(0, Entry { item: Arc::new(Mutex::new(item)), stop: Arc::new(AtomicBool::new(false)), alive: Arc::new(AtomicBool::new(false)) });
+        self.entries.insert(0, Entry::new(item));
         Ok(name)
     }
 
     /// Take jobs the browser queued, about four times a second.
     fn read_inbox(&mut self) {
-        if self.last_inbox.is_some_and(|t| t.elapsed() < Duration::from_millis(250)) {
+        if !self.env.read_inbox || self.last_inbox.is_some_and(|t| t.elapsed() < Duration::from_millis(250)) {
             return;
         }
         self.last_inbox = Some(Instant::now());
@@ -253,6 +420,13 @@ impl App {
         }
     }
 
+    fn find(&self, id: u64) -> Option<Item> {
+        self.entries.iter().find_map(|e| {
+            let it = e.item.lock().unwrap();
+            (it.id == id).then(|| it.clone())
+        })
+    }
+
     fn set_state(&self, id: u64, state: State) {
         if let Some(e) = self.entries.iter().find(|e| e.item.lock().unwrap().id == id) {
             let mut it = e.item.lock().unwrap();
@@ -275,6 +449,7 @@ impl App {
         self.set_state(id, State::Queued);
     }
 
+    /// Stop the download and delete its partial file; the row goes away.
     fn cancel(&mut self, id: u64) {
         if let Some(pos) = self.entries.iter().position(|e| e.item.lock().unwrap().id == id) {
             let e = self.entries.remove(pos);
@@ -307,6 +482,9 @@ impl App {
 
     /// Start queued downloads while there are free slots.
     fn schedule(&mut self, ctx: &egui::Context) {
+        if !self.env.run_workers {
+            return;
+        }
         let running = self
             .entries
             .iter()
@@ -343,289 +521,552 @@ impl App {
         }
     }
 
-    fn open_add(&mut self) {
-        let mut d = AddDialog::default();
-        if self.settings.read_clipboard_on_add {
-            Self::read_clip_into(&mut d);
-        }
-        self.add = Some(d);
+    /// Ids of the rows the filter lets through, in list order.
+    fn visible_ids(&self) -> Vec<u64> {
+        self.entries
+            .iter()
+            .filter_map(|e| {
+                let it = e.item.lock().unwrap();
+                (self.filter.trim().is_empty() || view::matches_filter(&it, &self.filter)).then_some(it.id)
+            })
+            .collect()
     }
 
-    fn read_clip_into(d: &mut AddDialog) {
-        match clipboard_links() {
-            Err(()) => d.clip_status = "Could not read the clipboard".into(),
-            Ok(links) if links.is_empty() => d.clip_status = "Clipboard has no links".into(),
-            Ok(links) => {
-                let mut existing: Vec<String> = d.text.split_whitespace().map(String::from).collect();
-                for l in &links {
-                    if !existing.contains(l) {
-                        existing.push(l.clone());
-                    }
-                }
-                d.text = existing.join("\n");
-                d.clip_status = if links.len() == 1 { "1 link found in clipboard".into() } else { format!("{} links found in clipboard", links.len()) };
+    fn pause_ids(&self, ids: &[u64]) {
+        for id in ids {
+            if self.find(*id).is_some_and(|it| matches!(it.state, State::Downloading | State::Queued)) {
+                self.pause(*id);
             }
         }
     }
 
-    fn toolbar(&mut self, ui: &mut egui::Ui) {
-        let any = |f: &dyn Fn(&State) -> bool, s: &App| s.entries.iter().any(|e| f(&e.item.lock().unwrap().state));
-        let can_pause = any(&|s| matches!(s, State::Downloading | State::Queued), self);
-        let can_resume = any(&|s| matches!(s, State::Paused | State::Failed(_)), self);
-        let can_clear = any(&|s| matches!(s, State::Done), self);
-        ui.horizontal(|ui| {
-            if ui.button("+ Add downloads").on_hover_text("Add downloads (Cmd+N)").clicked() {
-                self.open_add();
+    fn resume_ids(&self, ids: &[u64]) {
+        for id in ids {
+            if self.find(*id).is_some_and(|it| matches!(it.state, State::Paused | State::Failed(_))) {
+                self.resume(*id);
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Settings").on_hover_text("Settings (Cmd+,)").clicked() {
-                    self.settings_open = true;
-                }
-                if ui.add_enabled(can_clear, egui::Button::new("Clear finished")).on_hover_text("Remove finished downloads from the list. Files stay on disk.").clicked() {
-                    self.entries.retain(|e| e.item.lock().unwrap().state != State::Done);
-                }
-                if ui.add_enabled(can_resume, egui::Button::new("Resume all")).on_hover_text("Resume every paused or failed download (Cmd+Shift+U)").clicked() {
-                    self.resume_all();
-                }
-                if ui.add_enabled(can_pause, egui::Button::new("Pause all")).on_hover_text("Pause every active download (Cmd+Shift+P)").clicked() {
-                    self.pause_all();
-                }
-            });
+        }
+    }
+
+    fn clear_finished(&mut self, ids: &[u64]) {
+        self.entries.retain(|e| {
+            let it = e.item.lock().unwrap();
+            !(it.state == State::Done && ids.contains(&it.id))
         });
     }
 
-    fn pause_all(&self) {
-        let ids: Vec<u64> = self
-            .entries
-            .iter()
-            .filter_map(|e| {
-                let it = e.item.lock().unwrap();
-                matches!(it.state, State::Downloading | State::Queued).then_some(it.id)
-            })
-            .collect();
-        ids.into_iter().for_each(|i| self.pause(i));
+    // ------------------------------------------------------------ drawing helpers
+
+    fn cut_name(&mut self, ui: &egui::Ui, name: &str, max_w: f32) -> String {
+        let key = (name.to_string(), max_w as u32);
+        if let Some(s) = self.cut_cache.get(&key) {
+            return s.clone();
+        }
+        let font = FontId::proportional(14.0);
+        let p = ui.painter();
+        let out = view::middle_cut(name, |s| p.layout_no_wrap(s.to_string(), font.clone(), Color32::WHITE).size().x <= max_w);
+        if self.cut_cache.len() > 4000 {
+            self.cut_cache.clear();
+        }
+        self.cut_cache.insert(key, out.clone());
+        out
     }
 
-    fn resume_all(&self) {
-        let ids: Vec<u64> = self
-            .entries
-            .iter()
-            .filter_map(|e| {
-                let it = e.item.lock().unwrap();
-                matches!(it.state, State::Paused | State::Failed(_)).then_some(it.id)
-            })
-            .collect();
-        ids.into_iter().for_each(|i| self.resume(i));
+    fn do_act(&mut self, act: Act, id: u64) {
+        let Some(it) = self.find(id) else { return };
+        match act {
+            Act::Pause => self.pause(id),
+            Act::Resume | Act::Retry => self.resume(id),
+            Act::Cancel | Act::Delete => self.confirm = Some((id, act)),
+            Act::Open | Act::ShowInFinder => {
+                let p = Self::final_path(&it);
+                let shown = if it.state == State::Done { p.clone() } else { it.part_path() };
+                if !shown.exists() {
+                    self.flash("File not found. It may have been moved or deleted.");
+                } else if act == Act::Open {
+                    if !(self.env.open)(&p) {
+                        self.flash("Could not open the file.");
+                    }
+                } else if !(self.env.reveal)(&shown) {
+                    self.flash("Could not open Finder.");
+                }
+            }
+        }
     }
 
-    fn list(&mut self, ui: &mut egui::Ui) {
+    // ------------------------------------------------------------ toolbar
+
+    fn toolbar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let t = tok(dark_of(ui));
+        let vis = self.visible_ids();
+        let filtering = !self.filter.trim().is_empty();
+        let items: Vec<Item> = vis.iter().filter_map(|i| self.find(*i)).collect();
+        let can_pause = items.iter().any(|i| matches!(i.state, State::Downloading | State::Queued));
+        let can_resume = items.iter().any(|i| matches!(i.state, State::Paused | State::Failed(_)));
+        let can_clear = items.iter().any(|i| i.state == State::Done);
+        let empty = self.entries.is_empty();
+        let narrow = ui.available_width() < 860.0;
+        let scope = if filtering { "Shown" } else { "All" };
+        let (pause_l, resume_l, clear_l) = (format!("Pause {scope}"), format!("Resume {scope}"), "Clear Finished".to_string());
+        let mut actions: Vec<&'static str> = Vec::new();
+        ui.horizontal_centered(|ui| {
+            ui.add_space(self.toolbar_inset);
+            let add = egui::Button::new(RichText::new("+ Add Downloads…").color(t.onaccent)).fill(t.accent).stroke(Stroke::NONE);
+            let r = ui.add(add);
+            name_node(ctx, &r, egui::accesskit::Role::Button, "Add Downloads…");
+            if r.on_hover_text("Add downloads (⌘N)").clicked() {
+                self.open_add();
+            }
+            // Filter field
+            let fw = if narrow || filtering { 160.0 } else { 200.0 };
+            let filter_id = egui::Id::new("filter");
+            ui.scope(|ui| {
+                let focused = ctx.memory(|m| m.has_focus(filter_id));
+                let v = ui.visuals_mut();
+                v.extreme_bg_color = t.bg2;
+                v.widgets.inactive.bg_stroke = Stroke::new(1.0, if filtering || focused { t.accent } else { t.line });
+                let r = ui.add_enabled(
+                    !empty,
+                    egui::TextEdit::singleline(&mut self.filter)
+                        .id(filter_id)
+                        .hint_text("Filter  ⌘F")
+                        .desired_width(fw)
+                        .margin(egui::Margin::symmetric(10, 6)),
+                );
+                name_node(ctx, &r, egui::accesskit::Role::SearchInput, "Filter");
+                if filtering {
+                    let b = ui.add_sized([24.0, 24.0], egui::Button::new("×").frame(false));
+                    name_node(ctx, &b, egui::accesskit::Role::Button, "Clear filter");
+                    if b.clicked() {
+                        self.filter.clear();
+                    }
+                }
+            });
+            if self.focus_filter {
+                self.focus_filter = false;
+                ctx.memory_mut(|m| m.request_focus(filter_id));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let g = ui.add_sized([30.0, 30.0], egui::Button::new("⚙").frame(false));
+                name_node(ctx, &g, egui::accesskit::Role::Button, "Settings");
+                if g.on_hover_text("Settings (⌘,)").clicked() {
+                    self.settings_open = true;
+                }
+                if narrow {
+                    let m = ui.add_sized([30.0, 30.0], egui::Button::new("…").frame(false));
+                    name_node(ctx, &m, egui::accesskit::Role::Button, "More toolbar actions");
+                    egui::Popup::menu(&m).show(|ui| {
+                        if ui.add_enabled(can_pause, egui::Button::new(&pause_l)).clicked() {
+                            actions.push("pause");
+                        }
+                        if ui.add_enabled(can_resume, egui::Button::new(&resume_l)).clicked() {
+                            actions.push("resume");
+                        }
+                        if ui.add_enabled(can_clear, egui::Button::new(&clear_l)).clicked() {
+                            actions.push("clear");
+                        }
+                    });
+                } else {
+                    for (label, tag, on, tip) in [
+                        (&clear_l, "clear", can_clear, "Remove finished downloads from the list. Files stay on disk."),
+                        (&resume_l, "resume", can_resume, "Resume paused and failed downloads (⇧⌘U)"),
+                        (&pause_l, "pause", can_pause, "Pause active downloads (⇧⌘P)"),
+                    ] {
+                        if ui.add_enabled(on && !empty, egui::Button::new(label)).on_hover_text(tip).clicked() {
+                            actions.push(tag);
+                        }
+                    }
+                }
+            });
+        });
+        for a in actions {
+            match a {
+                "pause" => self.pause_ids(&vis),
+                "resume" => self.resume_ids(&vis),
+                _ => self.clear_finished(&vis),
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ list
+
+    fn list(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let t = tok(dark_of(ui));
         if self.entries.is_empty() {
             ui.vertical_centered(|ui| {
-                ui.add_space(ui.available_height() / 3.0);
-                ui.heading("No downloads yet");
-                ui.label("Copy a link, then press Cmd+N.");
-                ui.add_space(8.0);
-                if ui.button("+ Add downloads").clicked() {
+                ui.add_space((ui.available_height() / 3.0).max(20.0));
+                ui.label(RichText::new("No downloads yet").size(20.0).color(t.text));
+                ui.add_space(6.0);
+                ui.label(RichText::new("Copy a link, then press ⌘N.").color(t.weak));
+                ui.add_space(14.0);
+                let b = ui.add_sized([180.0, 36.0], egui::Button::new(RichText::new("+ Add Downloads…").color(t.onaccent)).fill(t.accent).stroke(Stroke::NONE));
+                name_node(ctx, &b, egui::accesskit::Role::Button, "Add Downloads…");
+                if b.clicked() {
                     self.open_add();
                 }
             });
             return;
         }
-        let dark = ui.visuals().dark_mode;
-        let snapshot: Vec<Item> = self.entries.iter().map(|e| e.item.lock().unwrap().clone()).collect();
-        let mut act: Option<(&'static str, u64)> = None;
-        // Every row gets the same fixed width, so rows never drift or grow with long names.
-        const MARGIN_X: i8 = 10;
-        let row_w = (ui.available_width() - 14.0).max(300.0);
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            for it in &snapshot {
-                let sel = self.selected == Some(it.id);
-                let resp = egui::Frame::new()
-                    .fill(if sel { ui.visuals().faint_bg_color } else { Color32::TRANSPARENT })
-                    .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
-                    .corner_radius(6.0)
-                    .inner_margin(egui::Margin::symmetric(MARGIN_X, 8))
-                    .show(ui, |ui| {
-                        // Buttons first, on the right. The text column gets what is left, so a long
-                        // name is cut with "..." instead of pushing the buttons out of the window.
-                        // A fixed row height: a right to left layout would otherwise take all the height.
-                        let inner_w = row_w - 2.0 * MARGIN_X as f32 - 2.0;
-                        // Text on the left in a column of one fixed width, buttons right aligned in the
-                        // rest, so every row lines up and a long name is cut with "..." instead of
-                        // pushing the buttons out. A fixed row height keeps the layouts from growing.
-                        let btn_w = 252.0_f32.min(inner_w * 0.5);
-                        let col_w = inner_w - btn_w - 8.0;
-                        ui.allocate_ui_with_layout(egui::vec2(inner_w, 50.0), egui::Layout::left_to_right(egui::Align::Min), |ui| {
-                            ui.allocate_ui_with_layout(egui::vec2(col_w, 50.0), egui::Layout::top_down(egui::Align::Min), |ui| {
-                                ui.set_width(col_w);
-                                {
-                                    let waiting = it.state == State::Queued && it.retry_at.is_some();
-                                    let (label, c) = match &it.state {
-                                        State::Queued if waiting => ("Retrying", ui.visuals().weak_text_color()),
-                                        State::Queued => ("Queued", weak(dark)),
-                                        State::Downloading => ("Downloading", color(dark, "accent")),
-                                        State::Paused => ("Paused", color(dark, "paused")),
-                                        State::Done => ("Done", color(dark, "done")),
-                                        State::Failed(_) => ("Failed", color(dark, "fail")),
-                                    };
-                                    let c = if waiting { weak(dark) } else { c };
-                                    ui.horizontal(|ui| {
-                                        let name_w = (ui.available_width() - 110.0).max(60.0);
-                                        ui.scope(|ui| {
-                                            ui.set_max_width(name_w);
-                                            ui.add(egui::Label::new(RichText::new(&it.filename).strong()).truncate())
-                                                .on_hover_text(format!("{}\n{}", it.filename, it.url));
-                                        });
-                                        ui.label(RichText::new(label).color(c));
-                                    });
-                                    let frac = match (it.total, &it.state) {
-                                        (_, State::Done) => 1.0,
-                                        (Some(t), _) if t > 0 => (it.downloaded as f32 / t as f32).clamp(0.0, 1.0),
-                                        _ => 0.0,
-                                    };
-                                    // Unknown size: a faint full bar says "in progress" without a false percentage.
-                                    let unknown = it.total.is_none() && it.state == State::Downloading;
-                                    let bar = egui::ProgressBar::new(if unknown { 1.0 } else { frac })
-                                        .desired_height(6.0)
-                                        .fill(if unknown { c.gamma_multiply(0.35) } else { c });
-                                    ui.add(bar);
-                                    let detail = match &it.state {
-                                        State::Failed(e) => friendly(e),
-                                        State::Queued if waiting => {
-                                            let left = it.retry_at.map_or(0, |t| t.saturating_duration_since(Instant::now()).as_secs() + 1);
-                                            format!("Connection lost. Trying again in {left} s ({} of {})", it.retries, engine::RETRY_DELAYS.len())
-                                        }
-                                        State::Queued => "Waiting for a free slot".into(),
-                                        _ => {
-                                            let mut s = match it.total {
-                                                Some(t) if it.state != State::Done => format!("{} of {}", fmt_bytes(it.downloaded as f64), fmt_bytes(t as f64)),
-                                                _ => fmt_bytes(it.downloaded as f64),
-                                            };
-                                            if it.state == State::Downloading && it.speed > 0.0 {
-                                                s += &format!(" · {}/s", fmt_bytes(it.speed));
-                                                if let Some(t) = it.total {
-                                                    s += &format!(" · {}", fmt_eta(((t.saturating_sub(it.downloaded)) as f64 / it.speed) as u64));
-                                                }
-                                            }
-                                            s
-                                        }
-                                    };
-                                    let detail = it.note.clone().map(|n| format!("{n} · {detail}")).unwrap_or(detail);
-                                    let r = ui.add(egui::Label::new(RichText::new(&detail).monospace().size(12.0).color(weak(dark))).truncate());
-                                    if let State::Failed(e) = &it.state {
-                                        r.on_hover_text(e);
-                                    } else {
-                                        r.on_hover_text(&detail);
-                                    }
-                                }
-                            });
-                            ui.allocate_ui_with_layout(egui::vec2(btn_w, 50.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let mut b = |ui: &mut egui::Ui, text: &str, tip: &str, tag: &'static str| {
-                                if ui.button(text).on_hover_text(tip).clicked() {
-                                    act = Some((tag, it.id));
-                                }
-                            };
-                            match &it.state {
-                                State::Done => {
-                                    b(ui, "Remove", "Remove from list. The file stays on disk.", "remove");
-                                    b(ui, "Show in folder", "Show in folder (Cmd+Shift+R)", "reveal");
-                                    b(ui, "Open", "Open file (Cmd+O)", "open");
-                                }
-                                State::Failed(_) => {
-                                    b(ui, "Remove", "Remove from list. The file stays on disk.", "remove");
-                                    b(ui, "Cancel", "Cancel and delete the partial file", "cancel");
-                                    b(ui, "Retry", "Retry from where it stopped", "resume");
-                                }
-                                State::Paused => {
-                                    b(ui, "Cancel", "Cancel and delete the partial file", "cancel");
-                                    b(ui, "Resume", "Resume (Space)", "resume");
-                                }
-                                _ => {
-                                    b(ui, "Cancel", "Cancel and delete the partial file", "cancel");
-                                    b(ui, "Pause", "Pause (Space)", "pause");
-                                }
-                            }
-                            });
-                        });
-                    })
-                    .response;
-                // Read clicks on the row from the pointer instead of laying a click area over
-                // it: an overlay would sit on top of the buttons and swallow their clicks.
-                if act.is_none() && ui.rect_contains_pointer(resp.rect) {
-                    let (clicked, double) = ui.input(|i| (i.pointer.primary_clicked(), i.pointer.button_double_clicked(egui::PointerButton::Primary)));
-                    if clicked {
-                        self.selected = Some(it.id);
-                    }
-                    if double && it.state == State::Done {
-                        act = Some(("open", it.id));
-                    }
+        let vis = self.visible_ids();
+        if vis.is_empty() {
+            let q = self.filter.trim().to_string();
+            ui.vertical_centered(|ui| {
+                ui.add_space((ui.available_height() / 3.0).max(20.0));
+                ui.label(RichText::new(format!("No downloads match “{q}”.")).size(16.0).color(t.text));
+                ui.add_space(12.0);
+                let b = ui.button("Clear Filter");
+                if b.clicked() {
+                    self.filter.clear();
                 }
-                ui.add_space(4.0);
+            });
+            return;
+        }
+        let w = ui.available_width();
+        let g = Grid::new(w);
+        let mut act: Option<(Act, u64)> = None;
+        let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]);
+        if let Some(i) = self.scroll_to.take() {
+            let top = i as f32 * ROW_H;
+            if top < self.scroll_y {
+                area = area.vertical_scroll_offset(top);
+            } else if top + ROW_H > self.scroll_y + self.view_h {
+                area = area.vertical_scroll_offset(top + ROW_H - self.view_h);
+            }
+        }
+        let out = area.show_rows(ui, ROW_H, vis.len(), |ui, range| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for i in range {
+                let Some(it) = self.find(vis[i]) else { continue };
+                self.row(ui, ctx, &t, &g, &it, &mut act);
             }
         });
-        if let Some((tag, id)) = act {
-            self.do_action(tag, id);
+        self.scroll_y = out.state.offset().y;
+        self.view_h = out.inner_rect.height();
+        if let Some((a, id)) = act {
+            self.selected = Some(id);
+            self.do_act(a, id);
         }
     }
 
-    fn do_action(&mut self, tag: &str, id: u64) {
-        let Some(it) = self.entries.iter().find(|e| e.item.lock().unwrap().id == id).map(|e| e.item.lock().unwrap().clone()) else { return };
-        match tag {
-            "pause" => self.pause(id),
-            "resume" => self.resume(id),
-            "cancel" => self.cancel_confirm = Some(id),
-            "remove" => self.remove(id),
-            "open" | "reveal" => {
-                let p = Self::final_path(&it);
-                if !p.exists() {
-                    self.flash("File not found. It may have been moved or deleted.");
-                } else if tag == "open" {
-                    let _ = open::that(&p);
-                } else if std::process::Command::new("/usr/bin/open").arg("-R").arg(&p).status().is_err() {
-                    self.flash("Could not open the folder.");
+    fn row(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, t: &Tok, g: &Grid, it: &Item, act: &mut Option<(Act, u64)>) {
+        let (rect, resp) = ui.allocate_exact_size(vec2(g.w, ROW_H), Sense::hover());
+        let x0 = rect.left();
+        let y0 = rect.top();
+        let sel = self.selected == Some(it.id);
+        let menu_open = self.menu.is_some_and(|(id, _)| id == it.id);
+        let v = view::describe(it, Instant::now(), g.fold);
+        let p = ui.painter().clone();
+
+        // Background. The row is not clickable as a whole (a click area over it would swallow
+        // the buttons' clicks); the pointer is read below instead.
+        let row_rect = Rect::from_min_size(rect.min, vec2(g.w, ROW_H - 1.0));
+        let hovered = ui.rect_contains_pointer(rect);
+        if sel {
+            p.rect_filled(row_rect, 0.0, t.sel);
+            p.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, ROW_H - 1.0)), 0.0, t.accent);
+        } else if hovered {
+            p.rect_filled(row_rect, 0.0, t.hover);
+        }
+        if menu_open {
+            p.rect_stroke(row_rect.shrink(1.0), 0.0, Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
+        }
+        p.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, t.hair));
+
+        // Status column: dot and word.
+        let state_col = match v.dot {
+            Dot::Accent | Dot::AccentRing => t.accent,
+            Dot::WeakRing => t.weak,
+            Dot::Paused => t.paused,
+            Dot::Done => t.done,
+            Dot::Fail => t.fail,
+        };
+        let cy = y0 + (ROW_H - 1.0) / 2.0;
+        let dot_c = Pos2::new(x0 + PAD + 4.0, cy);
+        if matches!(v.dot, Dot::AccentRing | Dot::WeakRing) {
+            p.circle_stroke(dot_c, 3.0, Stroke::new(2.0, state_col));
+        } else {
+            p.circle_filled(dot_c, 4.0, state_col);
+        }
+        p.text(Pos2::new(x0 + PAD + 16.0, cy), Align2::LEFT_CENTER, v.status, FontId::proportional(13.0), state_col);
+
+        // Name column: name line, bar, detail line, as one block centred in the row.
+        let has_bar = v.bar.is_some() || v.unknown_size || matches!(v.dot, Dot::WeakRing);
+        let block_h = if it.state == State::Done { 20.0 + 4.0 + 17.0 } else { 20.0 + 7.0 + 4.0 + 6.0 + 17.0 };
+        let top = y0 + ((ROW_H - 1.0) - block_h) / 2.0;
+        let nx = x0 + g.name_x;
+        let name = self.cut_name(ui, &it.filename, g.name_w);
+        p.text(Pos2::new(nx, top + 10.0), Align2::LEFT_CENTER, &name, FontId::proportional(14.0), t.text);
+        let mut dy = top + 20.0;
+        if it.state == State::Done {
+            dy += 4.0;
+        } else {
+            dy += 7.0;
+            if has_bar {
+                let track = Rect::from_min_size(Pos2::new(nx, dy), vec2(g.name_w, 4.0));
+                p.rect_filled(track, 2.0, t.track);
+                if let Some(f) = v.bar {
+                    let fill = if it.state == State::Paused { t.paused } else { t.accent };
+                    if f > 0.0 {
+                        p.rect_filled(Rect::from_min_size(track.min, vec2((g.name_w * f).max(4.0), 4.0)), 2.0, fill);
+                    }
+                } else if v.unknown_size {
+                    let mut sx = track.left() - 4.0;
+                    while sx < track.right() {
+                        let a = Pos2::new(sx.max(track.left()), track.bottom());
+                        let b = Pos2::new((sx + 4.0).min(track.right()), track.top());
+                        p.line_segment([a, b], Stroke::new(1.5, t.stripe));
+                        sx += 8.0;
+                    }
                 }
             }
-            _ => {}
+            dy += 4.0 + 6.0;
+        }
+        let dfont = FontId::proportional(12.5);
+        let dcol = match (&it.state, v.problem) {
+            (State::Failed(_), _) => t.fail,
+            _ => t.weak,
+        };
+        let detail = {
+            let font = dfont.clone();
+            view::cut_end(&v.detail, |s| p.layout_no_wrap(s.to_string(), font.clone(), Color32::WHITE).size().x <= g.name_w)
+        };
+        p.text(Pos2::new(nx, dy + 8.5), Align2::LEFT_CENTER, &detail, dfont, dcol);
+
+        // Size column (wide layout): two right aligned lines.
+        if !g.fold && (!v.size1.is_empty()) {
+            let mono = FontId::monospace(12.5);
+            let r = x0 + g.size_r;
+            if v.size2.is_empty() {
+                p.text(Pos2::new(r, cy), Align2::RIGHT_CENTER, &v.size1, mono, t.text);
+            } else {
+                p.text(Pos2::new(r, cy - 9.0), Align2::RIGHT_CENTER, &v.size1, mono.clone(), t.text);
+                p.text(Pos2::new(r, cy + 9.0), Align2::RIGHT_CENTER, &v.size2, mono, t.weak);
+            }
+        }
+
+        // Buttons, always visible, at fixed x positions.
+        let by = y0 + (ROW_H - 1.0 - 30.0) / 2.0;
+        let focusable = sel;
+        let sense = if focusable { Sense::click() } else { Sense::CLICK };
+        let btn = |ui: &mut egui::Ui, r: Rect, text: &str, kind: BtnKind, name: String, tip: &str| -> bool {
+            let resp = ui
+                .scope(|ui| {
+                    if r.width() < 60.0 {
+                        ui.spacing_mut().button_padding.x = 4.0;
+                    }
+                    let vis = ui.visuals_mut();
+                    match kind {
+                        BtnKind::Primary => {}
+                        BtnKind::Quiet => {
+                            vis.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+                            vis.widgets.inactive.bg_stroke = if sel { Stroke::new(1.0, t.bline) } else { Stroke::NONE };
+                            vis.widgets.inactive.fg_stroke.color = t.weak;
+                            vis.widgets.hovered.bg_stroke = if sel { Stroke::new(1.0, t.bline) } else { Stroke::NONE };
+                        }
+                    }
+                    ui.put(r, egui::Button::new(RichText::new(text).size(13.5)).sense(sense).corner_radius(7.0))
+                })
+                .inner;
+            name_node(ctx, &resp, egui::accesskit::Role::Button, &name);
+            resp.on_hover_text(tip).clicked()
+        };
+        let file = it.filename.as_str();
+        let pr = Rect::from_min_size(Pos2::new(x0 + g.prim_x, by), vec2(92.0, 30.0));
+        let (pw, pl) = if v.secondary.is_none() { (140.0_f32, v.primary.label()) } else { (92.0, v.primary.label()) };
+        let pr = if pw > 92.0 { Rect::from_min_size(pr.min, vec2(pw.min(g.sec_r - g.prim_x), 30.0)) } else { pr };
+        if btn(ui, pr, pl, BtnKind::Primary, v.primary.accessible(file), v.primary.tip()) {
+            *act = Some((v.primary, it.id));
+        }
+        if let Some(sec) = v.secondary {
+            let (label, bw) = if g.icon_sec {
+                (match sec { Act::ShowInFinder => "↗", _ => "×" }, 36.0)
+            } else {
+                (sec.label(), if sec == Act::ShowInFinder { 124.0 } else { 92.0 })
+            };
+            let sr = Rect::from_min_size(Pos2::new(x0 + g.sec_r - bw, by), vec2(bw, 30.0));
+            if btn(ui, sr, label, BtnKind::Quiet, sec.accessible(file), sec.tip()) {
+                *act = Some((sec, it.id));
+            }
+        }
+        let mr = Rect::from_min_size(Pos2::new(x0 + g.more_x, by), vec2(30.0, 30.0));
+        let more_name = format!("More actions for {file}");
+        let more_clicked = btn(ui, mr, "…", BtnKind::Quiet, more_name, "More actions");
+        if more_clicked {
+            self.selected = Some(it.id);
+            self.menu = Some((it.id, Pos2::new(mr.right() - 250.0, mr.bottom() + 4.0)));
+            self.menu_frame = ctx.cumulative_pass_nr();
+        }
+
+        // The row's one summary label (what a screen reader reads, and what tests look for).
+        let label = view::summary(it, &v);
+        ctx.accesskit_node_builder(resp.id, |n| {
+            n.set_role(egui::accesskit::Role::ListItem);
+            n.set_label(label.clone());
+        });
+
+        // Pointer: select on a click anywhere on the row that is not a button; secondary click opens the menu.
+        if hovered && act.is_none() && !more_clicked {
+            let (primary, secondary, double, pos) = ctx.input(|i| {
+                (i.pointer.primary_clicked(), i.pointer.secondary_clicked(), i.pointer.button_double_clicked(egui::PointerButton::Primary), i.pointer.interact_pos())
+            });
+            let on_button = pos.is_some_and(|p| [pr, mr].iter().any(|b| b.contains(p)) || (v.secondary.is_some() && p.x > x0 + g.sec_r - 124.0 && p.x < x0 + g.sec_r));
+            if (primary || secondary) && !on_button && self.menu.is_none() {
+                self.selected = Some(it.id);
+            }
+            if secondary && !on_button && let Some(p) = pos {
+                self.menu = Some((it.id, p));
+                self.menu_frame = ctx.cumulative_pass_nr();
+            }
+            if double && !on_button && it.state == State::Done {
+                *act = Some((Act::Open, it.id));
+            }
         }
     }
+
+    /// The menu of one row (from "…" or a right click). Items that do not apply are left out.
+    fn row_menu(&mut self, ctx: &egui::Context) {
+        let Some((id, pos)) = self.menu else { return };
+        let Some(it) = self.find(id) else {
+            self.menu = None;
+            return;
+        };
+        let t = tok(ctx.global_style().visuals.dark_mode);
+        let v = view::describe(&it, Instant::now(), false);
+        let mut pick: Option<Pick> = None;
+        let area = egui::Area::new(egui::Id::new("row_menu")).order(egui::Order::Foreground).fixed_pos(pos).constrain(true).show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).fill(t.bg2).stroke(Stroke::new(1.0, t.line)).corner_radius(10.0).inner_margin(6.0).show(ui, |ui| {
+                ui.set_width(238.0);
+                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
+                    let mut item = |ui: &mut egui::Ui, label: &str, short: &str, p: Pick, danger: bool| {
+                        let mut text = RichText::new(label);
+                        if danger {
+                            text = text.color(t.fail);
+                        }
+                        let mut b = egui::Button::new(text).frame(false).min_size(vec2(0.0, 30.0));
+                        if !short.is_empty() {
+                            b = b.shortcut_text(RichText::new(short).color(t.weak));
+                        }
+                        if ui.add(b).clicked() {
+                            pick = Some(p);
+                        }
+                    };
+                    let prim_short = match v.primary {
+                        Act::Pause | Act::Resume => "Space",
+                        Act::Open => "⌘O",
+                        _ => "",
+                    };
+                    item(ui, v.primary.label(), prim_short, Pick::Act(v.primary), false);
+                    if v.primary != Act::ShowInFinder && v.secondary != Some(Act::ShowInFinder) || it.state != State::Done {
+                        item(ui, "Show in Finder", "⇧⌘R", Pick::Act(Act::ShowInFinder), false);
+                    } else if v.primary != Act::ShowInFinder {
+                        item(ui, "Show in Finder", "⇧⌘R", Pick::Act(Act::ShowInFinder), false);
+                    }
+                    item(ui, "Copy Link", "", Pick::CopyLink, false);
+                    item(ui, "Copy File Path", "", Pick::CopyPath, false);
+                    ui.separator();
+                    if matches!(it.state, State::Done | State::Failed(_)) {
+                        item(ui, "Remove from List", "⌫", Pick::Remove, false);
+                    }
+                    match v.secondary {
+                        Some(Act::Cancel) => item(ui, "Cancel…", "", Pick::Act(Act::Cancel), true),
+                        Some(Act::Delete) => item(ui, "Delete…", "", Pick::Act(Act::Delete), true),
+                        None if matches!(it.state, State::Paused | State::Queued | State::Downloading) => item(ui, "Cancel…", "", Pick::Act(Act::Cancel), true),
+                        _ => {}
+                    }
+                });
+            });
+        });
+        let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        let outside = ctx.cumulative_pass_nr() != self.menu_frame
+            && ctx.input(|i| i.pointer.any_pressed())
+            && !ctx.input(|i| i.pointer.interact_pos()).is_some_and(|p| area.response.rect.contains(p));
+        if let Some(p) = pick {
+            self.menu = None;
+            match p {
+                Pick::Act(a) => self.do_act(a, id),
+                Pick::CopyLink => ctx.copy_text(it.url.clone()),
+                Pick::CopyPath => ctx.copy_text(Self::final_path(&it).display().to_string()),
+                Pick::Remove => self.remove(id),
+            }
+        } else if esc || outside {
+            self.menu = None;
+        }
+    }
+
+    // ------------------------------------------------------------ dialogs
 
     fn add_dialog(&mut self, ctx: &egui::Context) {
         let Some(mut d) = self.add.take() else { return };
+        let t = tok(ctx.global_style().visuals.dark_mode);
         let parsed = parse_urls(&d.text);
         let invalid = !d.text.trim().is_empty() && parsed.is_none();
         let n = parsed.as_ref().map_or(0, |v| v.len());
         let mut close = false;
         let mut confirm = false;
+        let mut to_settings = false;
         let modal = egui::Modal::new(egui::Id::new("add")).show(ctx, |ui| {
             ui.set_width(560.0);
-            ui.heading("Add downloads");
-            ui.add(
+            dialog_node(ctx, ui, "Add Downloads");
+            ui.add_space(2.0);
+            ui.label(RichText::new("Add Downloads").size(18.0).color(t.text));
+            ui.add_space(4.0);
+            let font = FontId::proportional(13.5);
+            let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _wrap: f32| {
+                ui.fonts_mut(|f| f.layout_job(egui::text::LayoutJob::simple(text.as_str().to_string(), font.clone(), t.text, f32::INFINITY)))
+            };
+            let id = egui::Id::new("add_links");
+            let out = egui::ScrollArea::both().max_height(144.0).min_scrolled_height(144.0).auto_shrink([false, false]).show(ui, |ui| {
                 egui::TextEdit::multiline(&mut d.text)
+                    .id(id)
+                    .layouter(&mut layouter)
                     .desired_rows(6)
                     .desired_width(f32::INFINITY)
-                    .font(egui::TextStyle::Monospace)
-                    .hint_text("Paste or type links, one per line or separated by spaces"),
-            );
-            if !d.clip_status.is_empty() {
-                ui.label(RichText::new(&d.clip_status).small());
+                    .hint_text("Paste or type links, one per line.")
+                    .show(ui)
+            });
+            name_node(ctx, &out.inner.response, egui::accesskit::Role::MultilineTextInput, "Links");
+            if !d.focus_done {
+                d.focus_done = true;
+                ctx.memory_mut(|m| m.request_focus(id));
+                let mut st = out.inner.state.clone();
+                let end = d.text.chars().count();
+                st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(end))));
+                st.store(ctx, id);
             }
+            ui.add_space(2.0);
             if invalid {
-                ui.label(RichText::new("Some text is not a link. Use only http or https links, separated by spaces or new lines.").color(color(ui.visuals().dark_mode, "fail")));
+                let bad = view::first_bad_word(&d.text).unwrap_or_default();
+                ui.label(RichText::new(format!("⚠ “{bad}” is not a link. Use only http or https links.")).size(12.5).color(t.fail));
+            } else if !d.notice.is_empty() {
+                ui.label(RichText::new(&d.notice).size(12.5).color(t.weak));
+            } else if !d.clip_status.is_empty() && d.text.trim().is_empty() == !d.clip_ok {
+                let col = if d.clip_ok { t.done } else { t.weak };
+                let glyph = if d.clip_ok { "✓ " } else { "" };
+                ui.label(RichText::new(format!("{glyph}{}", d.clip_status)).size(12.5).color(col));
+            } else if n > 0 {
+                ui.label(RichText::new(if n == 1 { "1 link ready".to_string() } else { format!("{n} links ready") }).size(12.5).color(t.weak));
             }
-            if !d.notice.is_empty() {
-                ui.label(&d.notice);
-            }
+            ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if ui.button("Paste from clipboard").on_hover_text("Add links from the clipboard").clicked() {
-                    Self::read_clip_into(&mut d);
+                ui.label(RichText::new("Saving to:").size(12.5).color(t.weak));
+                let dir = home_short(&self.settings.download_dir);
+                let shown = view::cut_end(&dir, |s| s.chars().count() <= 34);
+                let l = ui.link(RichText::new(&shown).size(12.5));
+                name_node(ctx, &l, egui::accesskit::Role::Link, &format!("Saving to {dir}, change in Settings"));
+                if l.clicked() {
+                    to_settings = true;
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let label = match n {
-                        0 => "Add downloads".to_string(),
+                        0 => "Add Downloads".to_string(),
                         1 => "Add 1 download".to_string(),
                         n => format!("Add {n} downloads"),
                     };
-                    if ui.add_enabled(n > 0, egui::Button::new(label)).clicked() {
+                    let b = egui::Button::new(RichText::new(&label).color(if n > 0 { t.onaccent } else { t.weak })).fill(if n > 0 { t.accent } else { t.bg3 }).stroke(Stroke::NONE);
+                    let r = ui.add_enabled(n > 0, b);
+                    name_node(ctx, &r, egui::accesskit::Role::Button, &label);
+                    if r.clicked() {
                         confirm = true;
                     }
                     if ui.button("Cancel").clicked() {
@@ -633,14 +1074,15 @@ impl App {
                     }
                 });
             });
-            ui.label(RichText::new(format!("Saving to: {}", self.settings.download_dir.display())).small());
         });
-        // Escape closes the dialog; a stray click on the dimmed backdrop must not throw away typed links.
         if modal.should_close() && !modal.backdrop_response.clicked() {
             close = true;
         }
         if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter)) && n > 0 {
             confirm = true;
+        }
+        if to_settings {
+            self.settings_open = true;
         }
         if confirm {
             let links: Vec<String> = parsed.unwrap_or_default().iter().map(|u| u.to_string()).collect();
@@ -662,34 +1104,39 @@ impl App {
     }
 
     fn settings_dialog(&mut self, ctx: &egui::Context) {
+        let t = tok(ctx.global_style().visuals.dark_mode);
         let mut done = false;
         let mut changed = false;
         let modal = egui::Modal::new(egui::Id::new("settings")).show(ctx, |ui| {
             ui.set_width(480.0);
-            ui.heading("Settings");
+            dialog_node(ctx, ui, "Settings");
+            ui.label(RichText::new("Settings").size(18.0).color(t.text));
+            ui.add_space(6.0);
             ui.label("Download folder");
             ui.horizontal(|ui| {
-                ui.monospace(self.settings.download_dir.display().to_string());
-                if ui.button("Choose folder…").clicked()
-                    && let Some(p) = rfd::FileDialog::new().set_directory(&self.settings.download_dir).pick_folder()
+                ui.label(RichText::new(home_short(&self.settings.download_dir)).monospace());
+                if ui.button("Choose…").clicked()
+                    && let Some(p) = (self.env.pick_folder)(&self.settings.download_dir)
                 {
                     self.settings.download_dir = p;
                 }
             });
             ui.horizontal(|ui| {
-                ui.label("Downloads at the same time");
-                ui.add(egui::Slider::new(&mut self.settings.max_concurrent, 1..=8));
+                ui.label("Downloads at once");
+                let s = ui.add(egui::Slider::new(&mut self.settings.max_concurrent, 1..=8));
+                name_node(ctx, &s, egui::accesskit::Role::Slider, "Downloads at once");
             });
-            ui.checkbox(&mut self.settings.read_clipboard_on_add, "Read links from the clipboard when adding downloads");
-            ui.checkbox(&mut self.settings.resume_on_start, "Resume unfinished downloads when nerdload starts");
+            ui.checkbox(&mut self.settings.read_clipboard_on_add, "Fill in links from the clipboard when adding");
+            ui.checkbox(&mut self.settings.resume_on_start, "Resume unfinished downloads at start");
             ui.horizontal(|ui| {
                 ui.label("Theme");
-                for (t, name) in [(Theme::System, "System"), (Theme::Light, "Light"), (Theme::Dark, "Dark")] {
-                    if ui.radio_value(&mut self.settings.theme, t, name).changed() {
+                for (th, name) in [(Theme::System, "System"), (Theme::Light, "Light"), (Theme::Dark, "Dark")] {
+                    if ui.radio_value(&mut self.settings.theme, th, name).changed() {
                         changed = true;
                     }
                 }
             });
+            ui.add_space(4.0);
             if ui.button("Done").clicked() {
                 done = true;
             }
@@ -702,71 +1149,39 @@ impl App {
         }
     }
 
-    fn shortcuts(&mut self, ctx: &egui::Context) {
-        use egui::{Key, KeyboardShortcut as K, Modifiers as M};
-        let pressed = |m: M, k: Key| ctx.input_mut(|i| i.consume_shortcut(&K::new(m, k)));
-        if self.add.is_none() && !self.settings_open && self.cancel_confirm.is_none() {
-            if pressed(M::COMMAND, Key::N) {
-                self.open_add();
-            }
-            if pressed(M::COMMAND, Key::Comma) {
-                self.settings_open = true;
-            }
-            if pressed(M::COMMAND | M::SHIFT, Key::P) {
-                self.pause_all();
-            }
-            if pressed(M::COMMAND | M::SHIFT, Key::U) {
-                self.resume_all();
-            }
-            let wants_text = ctx.egui_wants_keyboard_input();
-            if let (Some(id), false) = (self.selected, wants_text) {
-                let state = self.entries.iter().find_map(|e| {
-                    let it = e.item.lock().unwrap();
-                    (it.id == id).then(|| it.state.clone())
-                });
-                if pressed(M::NONE, Key::Space) {
-                    match state {
-                        Some(State::Downloading | State::Queued) => self.pause(id),
-                        Some(State::Paused | State::Failed(_)) => self.resume(id),
-                        _ => {}
-                    }
-                }
-                if pressed(M::COMMAND, Key::O) {
-                    self.do_action("open", id);
-                }
-                if pressed(M::COMMAND | M::SHIFT, Key::R) {
-                    self.do_action("reveal", id);
-                }
-                if pressed(M::NONE, Key::Delete) || pressed(M::NONE, Key::Backspace) {
-                    self.remove(id);
-                }
-            }
-            if !wants_text && !self.entries.is_empty() {
-                let ids: Vec<u64> = self.entries.iter().map(|e| e.item.lock().unwrap().id).collect();
-                let cur = self.selected.and_then(|s| ids.iter().position(|i| *i == s));
-                if pressed(M::NONE, Key::ArrowDown) {
-                    self.selected = Some(ids[cur.map_or(0, |c| (c + 1).min(ids.len() - 1))]);
-                }
-                if pressed(M::NONE, Key::ArrowUp) {
-                    self.selected = Some(ids[cur.map_or(0, |c| c.saturating_sub(1))]);
-                }
-            }
-        }
-    }
-
-    fn cancel_popup(&mut self, ctx: &egui::Context) {
-        let Some(id) = self.cancel_confirm else { return };
+    fn confirm_dialog(&mut self, ctx: &egui::Context) {
+        let Some((id, act)) = self.confirm else { return };
+        let Some(it) = self.find(id) else {
+            self.confirm = None;
+            return;
+        };
+        let t = tok(ctx.global_style().visuals.dark_mode);
         let mut result: Option<bool> = None;
-        let modal = egui::Modal::new(egui::Id::new("cancel")).show(ctx, |ui| {
-            ui.heading("Cancel this download?");
-            ui.label("The partly downloaded file will be deleted.");
+        let cancel = act == Act::Cancel;
+        let heading = if cancel { "Cancel this download?" } else { "Delete this download?" };
+        let modal = egui::Modal::new(egui::Id::new("confirm")).show(ctx, |ui| {
+            ui.set_width(440.0);
+            dialog_node(ctx, ui, heading);
+            ui.label(RichText::new(heading).size(18.0).color(t.text));
+            ui.add_space(4.0);
+            ui.label(if cancel { "The partly downloaded file will be deleted." } else { "The partial file will be deleted and the row removed." });
+            let prog = match it.total {
+                Some(tot) => format!("{}, {} of {}", it.filename, view::fmt_bytes(it.downloaded as f64), view::fmt_bytes(tot as f64)),
+                None => format!("{}, {}", it.filename, view::fmt_bytes(it.downloaded as f64)),
+            };
+            ui.label(RichText::new(prog).size(12.5).color(t.weak));
+            ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if ui.button(RichText::new("Delete partial file").color(color(ui.visuals().dark_mode, "fail"))).clicked() {
-                    result = Some(true);
-                }
-                if ui.button("Keep").clicked() {
-                    result = Some(false);
-                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let keep = if cancel && !matches!(it.state, State::Paused) { "Keep Downloading" } else { "Keep" };
+                    if ui.add(egui::Button::new(RichText::new(keep).color(t.onaccent)).fill(t.accent).stroke(Stroke::NONE)).clicked() {
+                        result = Some(false);
+                    }
+                    let del = egui::Button::new(RichText::new("Delete Partial File").color(t.fail_ink)).fill(t.fail_soft).stroke(Stroke::new(1.0, t.fail));
+                    if ui.add(del).clicked() {
+                        result = Some(true);
+                    }
+                });
             });
         });
         if modal.should_close() {
@@ -775,16 +1190,79 @@ impl App {
         match result {
             Some(true) => {
                 self.cancel(id);
-                self.cancel_confirm = None;
+                self.confirm = None;
             }
-            Some(false) => self.cancel_confirm = None,
+            Some(false) => self.confirm = None,
             None => {}
         }
     }
-}
 
-impl App {
-    fn ui_frame(&mut self, root: &mut egui::Ui) {
+    fn shortcuts(&mut self, ctx: &egui::Context) {
+        use egui::{Key, KeyboardShortcut as K, Modifiers as M};
+        let pressed = |m: M, k: Key| ctx.input_mut(|i| i.consume_shortcut(&K::new(m, k)));
+        if self.add.is_some() || self.settings_open || self.confirm.is_some() {
+            return;
+        }
+        if pressed(M::COMMAND, Key::N) {
+            self.open_add();
+        }
+        if pressed(M::COMMAND, Key::Comma) {
+            self.settings_open = true;
+        }
+        if pressed(M::COMMAND, Key::F) {
+            self.focus_filter = true;
+        }
+        let vis = self.visible_ids();
+        if pressed(M::COMMAND | M::SHIFT, Key::P) {
+            self.pause_ids(&vis);
+        }
+        if pressed(M::COMMAND | M::SHIFT, Key::U) {
+            self.resume_ids(&vis);
+        }
+        let filter_focused = ctx.memory(|m| m.has_focus(egui::Id::new("filter")));
+        if filter_focused && ctx.input(|i| i.key_pressed(Key::Escape)) {
+            self.filter.clear();
+            ctx.memory_mut(|m| m.surrender_focus(egui::Id::new("filter")));
+        }
+        let wants_text = ctx.egui_wants_keyboard_input();
+        if let (Some(id), false) = (self.selected, wants_text) {
+            let state = self.find(id).map(|i| i.state);
+            if pressed(M::NONE, Key::Space) {
+                match state {
+                    Some(State::Downloading | State::Queued) => self.pause(id),
+                    Some(State::Paused | State::Failed(_)) => self.resume(id),
+                    _ => {}
+                }
+            }
+            if pressed(M::COMMAND, Key::O) {
+                self.do_act(Act::Open, id);
+            }
+            if pressed(M::COMMAND | M::SHIFT, Key::R) {
+                self.do_act(Act::ShowInFinder, id);
+            }
+            if pressed(M::NONE, Key::Delete) || pressed(M::NONE, Key::Backspace) {
+                self.remove(id);
+            }
+        }
+        if !wants_text && !vis.is_empty() {
+            let cur = self.selected.and_then(|s| vis.iter().position(|i| *i == s));
+            if pressed(M::NONE, Key::ArrowDown) {
+                let n = cur.map_or(0, |c| (c + 1).min(vis.len() - 1));
+                self.selected = Some(vis[n]);
+                self.scroll_to = Some(n);
+            }
+            if pressed(M::NONE, Key::ArrowUp) {
+                let n = cur.map_or(0, |c| c.saturating_sub(1));
+                self.selected = Some(vis[n]);
+                self.scroll_to = Some(n);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ frame
+
+    /// One frame of the whole window. Public so tests can drive it.
+    pub fn ui_frame(&mut self, root: &mut egui::Ui) {
         let ctx = &root.ctx().clone();
         if std::env::var_os("NERDLOAD_TIMING").is_some() {
             static FIRST: std::sync::Once = std::sync::Once::new();
@@ -797,53 +1275,30 @@ impl App {
         self.shortcuts(ctx);
         self.read_inbox();
         self.schedule(ctx);
-        egui::Panel::top("toolbar").show(root, |ui| {
-            ui.add_space(6.0);
-            self.toolbar(ui);
-            ui.add_space(6.0);
-        });
-        egui::Panel::bottom("status").show(root, |ui| {
-            let (mut a, mut q, mut p, mut f, mut d, mut speed) = (0, 0, 0, 0, 0, 0.0);
-            for e in &self.entries {
-                let it = e.item.lock().unwrap();
-                match it.state {
-                    State::Downloading => {
-                        a += 1;
-                        speed += it.speed;
-                    }
-                    State::Queued => q += 1,
-                    State::Paused => p += 1,
-                    State::Failed(_) => f += 1,
-                    State::Done => d += 1,
-                }
-            }
-            if self.message.as_ref().is_some_and(|(_, t)| t.elapsed() > Duration::from_secs(5)) {
-                self.message = None;
-            }
-            if let Some((m, _)) = &self.message {
-                ui.label(m);
-            } else if !self.entries.is_empty() {
-                let mut parts = Vec::new();
-                for (n, w) in [(a, "downloading"), (q, "queued"), (p, "paused"), (f, "failed")] {
-                    if n > 0 {
-                        parts.push(format!("{n} {w}"));
-                    }
-                }
-                let mut text = if parts.is_empty() { format!("{d} finished") } else { parts.join(", ") };
-                if a > 0 {
-                    text += &format!(" · {}/s total", fmt_bytes(speed));
-                }
-                ui.label(text);
-            } else {
-                ui.label("");
-            }
-        });
-        egui::CentralPanel::default().show(root, |ui| self.list(ui));
+        let t = tok(root.visuals().dark_mode);
+        egui::Panel::top("toolbar")
+            .exact_size(52.0)
+            .frame(egui::Frame::new().fill(t.bg).inner_margin(egui::Margin::symmetric(0, 0)))
+            .show(root, |ui| {
+                self.toolbar(ui, ctx);
+                let r = ui.max_rect();
+                ui.painter().hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0, t.hair));
+            });
+        egui::Panel::bottom("status")
+            .exact_size(34.0)
+            .frame(egui::Frame::new().fill(t.bg))
+            .show(root, |ui| {
+                let r = ui.max_rect();
+                ui.painter().hline(r.x_range(), r.top() + 0.5, Stroke::new(1.0, t.hair));
+                self.status_bar(ui, &t);
+            });
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(t.bg)).show(root, |ui| self.list(ui, ctx));
+        self.row_menu(ctx);
         self.add_dialog(ctx);
         if self.settings_open {
             self.settings_dialog(ctx);
         }
-        self.cancel_popup(ctx);
+        self.confirm_dialog(ctx);
         self.save_on_change();
         self.save_if_changed(false);
         // Fast while something moves, slow when idle (the background pump does the real work).
@@ -851,7 +1306,38 @@ impl App {
         ctx.request_repaint_after(Duration::from_millis(if busy { 250 } else { 1000 }));
     }
 
-    fn shutdown(&mut self) {
+    fn status_bar(&mut self, ui: &mut egui::Ui, t: &Tok) {
+        let all: Vec<Item> = self.items();
+        let vis = self.visible_ids();
+        let counts = Counts::of(all.iter());
+        if self.message.as_ref().is_some_and(|(_, at)| at.elapsed() > Duration::from_secs(5)) {
+            self.message = None;
+        }
+        let short = ui.available_width() < 860.0;
+        let mut left = if let Some((m, _)) = &self.message { m.clone() } else { counts.text(short) };
+        if !self.filter.trim().is_empty() && self.message.is_none() {
+            left = format!("{} of {} shown · {left}", vis.len(), all.len());
+        }
+        let r = ui.max_rect();
+        let cy = r.center().y + 0.5;
+        let font = FontId::proportional(12.5);
+        let galley = ui.painter().layout_no_wrap(left.clone(), font, t.weak);
+        let lr = Rect::from_min_size(Pos2::new(r.left() + PAD, cy - galley.size().y / 2.0), galley.size());
+        ui.painter().galley(lr.min, galley, t.weak);
+        // Painted text has no accessibility node of its own, so each piece gets one.
+        let lresp = ui.interact(lr, egui::Id::new("status_left"), Sense::hover());
+        name_node(&ui.ctx().clone(), &lresp, egui::accesskit::Role::Label, &left);
+        if counts.downloading > 0 {
+            let sp = view::fmt_speed(counts.speed);
+            let g = ui.painter().layout_no_wrap(sp.clone(), FontId::monospace(12.5), t.text);
+            let sr = Rect::from_min_size(Pos2::new(r.right() - PAD - g.size().x, cy - g.size().y / 2.0), g.size());
+            ui.painter().galley(sr.min, g, t.text);
+            let sresp = ui.interact(sr, egui::Id::new("status_speed"), Sense::hover());
+            name_node(&ui.ctx().clone(), &sresp, egui::accesskit::Role::Label, &format!("Total speed {sp}"));
+        }
+    }
+
+    pub fn shutdown(&mut self) {
         for e in &self.entries {
             e.stop.store(true, Ordering::Relaxed);
         }
@@ -861,7 +1347,7 @@ impl App {
     /// The work that must go on whether or not the window is drawn: take jobs from the
     /// browser, start queued downloads, save. macOS stops drawing a window that is hidden
     /// behind others, so none of this can wait for a frame.
-    fn pump(&mut self, ctx: &egui::Context) {
+    pub fn pump(&mut self, ctx: &egui::Context) {
         let before = self.entries.len();
         self.read_inbox();
         self.schedule(ctx);
@@ -870,6 +1356,76 @@ impl App {
         if self.entries.len() != before {
             ctx.request_repaint();
         }
+    }
+}
+
+// ---------------------------------------------------------------- grid and small helpers
+
+#[derive(Clone, Copy)]
+enum BtnKind {
+    Primary,
+    Quiet,
+}
+
+/// Column positions for one list width, shared by every row (spec section 7). All x values
+/// are measured from the left edge of the list.
+struct Grid {
+    w: f32,
+    /// Below 860: the size column folds into the detail line.
+    fold: bool,
+    /// Below 720: the secondary button is a 36 point icon.
+    icon_sec: bool,
+    name_x: f32,
+    name_w: f32,
+    size_r: f32,
+    prim_x: f32,
+    sec_r: f32,
+    more_x: f32,
+}
+
+impl Grid {
+    fn new(w: f32) -> Grid {
+        let icon_sec = w < 720.0;
+        let fold = w < 860.0;
+        let gap = if w < 680.0 { 12.0 } else { 16.0 };
+        let more_x = w - 50.0;
+        let sec_r = w - 62.0;
+        let sec_w = if icon_sec { 36.0 } else { 124.0 };
+        let prim_x = sec_r - sec_w - 12.0 - 92.0;
+        let name_x = PAD + 104.0 + gap;
+        let (size_r, name_r) = if fold { (0.0, prim_x - 12.0) } else { (prim_x - 16.0, prim_x - 16.0 - 148.0 - 16.0) };
+        Grid { w, fold, icon_sec, name_x, name_w: (name_r - name_x).max(60.0), size_r, prim_x, sec_r, more_x }
+    }
+}
+
+/// Give a widget the name a screen reader (and a test) should use instead of its drawn text.
+fn name_node(ctx: &egui::Context, r: &egui::Response, role: egui::accesskit::Role, name: &str) {
+    ctx.accesskit_node_builder(r.id, |n| {
+        n.set_role(role);
+        // A plain text node is named by its value, everything else by its label.
+        if role == egui::accesskit::Role::Label {
+            n.set_value(name.to_string());
+        } else {
+            n.set_label(name.to_string());
+        }
+    });
+}
+
+fn dialog_node(ctx: &egui::Context, ui: &egui::Ui, name: &str) {
+    ctx.accesskit_node_builder(ui.id(), |n| {
+        n.set_role(egui::accesskit::Role::Dialog);
+        n.set_label(name.to_string());
+    });
+}
+
+fn home_short(p: &Path) -> String {
+    match dirs::home_dir() {
+        Some(h) => match p.strip_prefix(&h) {
+            Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
+            Ok(rest) => format!("~/{}", rest.display()),
+            Err(_) => p.display().to_string(),
+        },
+        None => p.display().to_string(),
     }
 }
 
@@ -888,7 +1444,9 @@ impl eframe::App for Shell {
 }
 
 pub fn start(cc: &eframe::CreationContext<'_>) -> Box<dyn eframe::App> {
-    let app = Arc::new(Mutex::new(App::new(cc)));
+    let mut app = App::new(&cc.egui_ctx);
+    app.toolbar_inset = 78.0;
+    let app = Arc::new(Mutex::new(app));
     let (worker, ctx) = (app.clone(), cc.egui_ctx.clone());
     std::thread::spawn(move || {
         loop {
