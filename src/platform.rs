@@ -100,3 +100,42 @@ pub fn set_dock_icon(png: &[u8]) {
 
 #[cfg(not(target_os = "macos"))]
 pub fn set_dock_icon(_png: &[u8]) {}
+
+/// Put the three window buttons on the toolbar's centre line (the toolbar is custom, taller than a
+/// standard title bar). Safe to call every frame: it only moves what is off. No-op outside a bundle.
+#[cfg(target_os = "macos")]
+pub fn center_window_buttons(toolbar_h: f64) {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSApplication, NSWindowButton};
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
+    if !in_bundle() {
+        return;
+    }
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let app = NSApplication::sharedApplication(mtm);
+    let windows = app.windows();
+    let Some(win) = windows.iter().find(|w| w.isVisible() && w.standardWindowButton(NSWindowButton::CloseButton).is_some()) else { return };
+    let Some(close) = win.standardWindowButton(NSWindowButton::CloseButton) else { return };
+    // Grow the title bar strip to the toolbar's height, kept at the window's top edge.
+    if let Some(strip) = unsafe { close.superview().and_then(|s| s.superview()) } {
+        let want_h = toolbar_h;
+        let top = win.frame().size.height;
+        let f = strip.frame();
+        if (f.size.height - want_h).abs() > 0.5 || (f.origin.y - (top - want_h)).abs() > 0.5 {
+            strip.setFrame(NSRect::new(NSPoint::new(f.origin.x, top - want_h), NSSize::new(f.size.width, want_h)));
+        }
+    }
+    for kind in [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton] {
+        if let Some(b) = win.standardWindowButton(kind) {
+            let f = b.frame();
+            let sup_h = unsafe { b.superview() }.map_or(toolbar_h, |s| s.frame().size.height);
+            let y = ((sup_h - f.size.height) / 2.0).round();
+            if (f.origin.y - y).abs() > 0.5 {
+                b.setFrameOrigin(NSPoint::new(f.origin.x, y));
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn center_window_buttons(_toolbar_h: f64) {}

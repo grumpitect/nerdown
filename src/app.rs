@@ -857,6 +857,7 @@ impl App {
                         .id(filter_id)
                         .hint_text("Filter")
                         .desired_width(fw)
+                        .align(egui::Align2::LEFT_CENTER)
                         .margin(egui::Margin { left: 28, right: 10, top: 4, bottom: 4 }),
                 );
                 // A drawn magnifier, and a soft ring while the field has focus.
@@ -891,7 +892,10 @@ impl App {
                 }
                 ui.add_space(12.0 - ui.spacing().item_spacing.x);
                 if narrow {
-                    let m = ui.add_sized([30.0, 24.0], egui::Button::new("…").frame(false));
+                    let m = ui.add_sized([30.0, 28.0], egui::Button::new("").frame(false));
+                    for dx in [-5.0_f32, 0.0, 5.0] {
+                        ui.painter().circle_filled(m.rect.center() + vec2(dx, 0.0), 1.6, t.weak);
+                    }
                     name_node(ctx, &m, egui::accesskit::Role::Button, "More toolbar actions");
                     egui::Popup::menu(&m).show(|ui| {
                         if ui.add_enabled(can_pause, egui::Button::new(&pause_l)).clicked() {
@@ -1057,7 +1061,7 @@ impl App {
             let g2 = p.layout_no_wrap(label.clone(), FontId::proportional(10.5), t.weak);
             let cr = Rect::from_min_size(Pos2::new(cx, top + 10.0 - 9.0), vec2(g2.size().x + 16.0, 18.0));
             p.rect_filled(cr, 9.0, t.bg3);
-            p.galley(Pos2::new(cr.left() + 8.0, cr.center().y - g2.size().y / 2.0), g2, t.weak);
+            p.galley(Pos2::new(cr.left() + 8.0, cr.center().y - g2.size().y / 2.0 - 0.5), g2, t.weak);
             ui.interact(cr, egui::Id::new(("chip", it.id, i)), Sense::hover()).on_hover_text(*tip);
             cx = cr.right() + 8.0;
         }
@@ -1136,8 +1140,7 @@ impl App {
         };
         let file = it.filename.as_str();
         let pr = Rect::from_min_size(Pos2::new(x0 + g.prim_x, by), vec2(92.0, 24.0));
-        let (pw, pl) = if v.secondary.is_none() { (140.0_f32, v.primary.label()) } else { (92.0, v.primary.label()) };
-        let pr = if pw > 92.0 { Rect::from_min_size(pr.min, vec2(pw.min(g.sec_r - g.prim_x), 24.0)) } else { pr };
+        let pl = v.primary.label(); // always the 92 wide primary slot, so it lines up with Pause and Resume on other rows
         if btn(ui, pr, pl, BtnKind::Primary, v.primary.accessible(file), v.primary.tip()) {
             *act = Some((v.primary, it.id));
         }
@@ -1154,7 +1157,10 @@ impl App {
         }
         let mr = Rect::from_min_size(Pos2::new(x0 + g.more_x, by), vec2(30.0, 24.0));
         let more_name = format!("More actions for {file}");
-        let more_clicked = btn(ui, mr, "…", BtnKind::Quiet, more_name, "More actions");
+        let more_clicked = btn(ui, mr, "", BtnKind::Quiet, more_name, "More actions");
+        for dx in [-5.0_f32, 0.0, 5.0] {
+            ui.painter().circle_filled(mr.center() + vec2(dx, 0.0), 1.6, if sel { t.text } else { t.weak });
+        }
         if more_clicked {
             self.selected = Some(it.id);
             self.menu = Some((it.id, Pos2::new(mr.right() - 250.0, mr.bottom() + 4.0)));
@@ -1305,7 +1311,7 @@ impl App {
                 egui::TextEdit::multiline(&mut d.text)
                     .id(id)
                     .layouter(&mut layouter)
-                    .desired_rows(6)
+                    .desired_rows(9)
                     .desired_width(f32::INFINITY)
                     .hint_text("Paste or type links, one per line.")
                     .show(ui)
@@ -1331,6 +1337,8 @@ impl App {
                 ui.label(RichText::new(format!("{glyph}{}", d.clip_status)).size(11.0).color(col));
             } else if n > 0 {
                 ui.label(RichText::new(if n == 1 { "1 link ready".to_string() } else { format!("{n} links ready") }).size(11.0).color(t.weak));
+            } else {
+                ui.label(RichText::new(" ").size(11.0)); // keep the line, so the footer never jumps while typing
             }
             ui.add_space(6.0);
             ui.horizontal(|ui| {
@@ -1426,7 +1434,10 @@ impl App {
 
         let caption = |ui: &mut egui::Ui, text: &str| {
             ui.add_space(14.0);
-            ui.label(RichText::new(text).size(11.0).color(t.weak));
+            ui.horizontal(|ui| {
+                ui.add_space(13.0);
+                ui.label(RichText::new(text).size(11.0).color(t.weak));
+            });
             ui.add_space(6.0);
         };
         // One rounded box of rows, 36 pt or taller, a hairline between them.
@@ -1488,13 +1499,14 @@ impl App {
         let limit = &mut s.speed_limit_mbps;
         group(ui, vec![Box::new(|ui| {
             split(ui, "Speed limit (all downloads)", |ui| {
+                // The segmented control is added first so it stays pinned right when the number appears.
                 let mut on = *limit > 0;
+                if segmented(ctx, ui, t, &mut on, &[(false, "Off"), (true, "Limit")], "Speed limit") {
+                    *limit = if on { 5 } else { 0 };
+                }
                 if *limit > 0 {
                     let r = ui.add(egui::DragValue::new(limit).range(1..=1000).suffix(" MB/s"));
                     name_node(ctx, &r, egui::accesskit::Role::SpinButton, "Speed limit in megabytes per second");
-                }
-                if segmented(ctx, ui, t, &mut on, &[(false, "Off"), (true, "Limit")], "Speed limit") {
-                    *limit = if on { 5 } else { 0 };
                 }
             });
         })]);
@@ -1721,15 +1733,16 @@ impl App {
                 format!("Paste a fresh link for {}. The part already downloaded is kept when it is the same file.", it.filename)
             };
             ui.label(RichText::new(blurb).color(t.weak));
-            let r = ui.add(egui::TextEdit::singleline(&mut d.text).hint_text("https://").desired_width(f32::INFINITY));
+            let r = ui.add(egui::TextEdit::singleline(&mut d.text).hint_text("https://").desired_width(f32::INFINITY).align(egui::Align2::LEFT_CENTER));
             name_node(ctx, &r, egui::accesskit::Role::TextInput, "New link address");
             r.request_focus();
-            ui.horizontal(|ui| {
+            ui.add_space(4.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add_enabled(valid, egui::Button::new(RichText::new("Continue Download").color(t.onaccent)).fill(t.accent).stroke(Stroke::NONE)).clicked() {
+                    go = true;
+                }
                 if ui.button("Cancel").clicked() {
                     cancel = true;
-                }
-                if ui.add_enabled(valid, egui::Button::new(RichText::new("Continue Download").color(Color32::WHITE)).fill(t.accent)).clicked() {
-                    go = true;
                 }
             });
         });
@@ -1766,7 +1779,7 @@ impl App {
             dialog_node(ctx, ui, "Verify checksum");
             ui.label(RichText::new("Verify checksum").size(15.0).color(t.text));
             ui.label(RichText::new(format!("Paste the SHA-256, SHA-1 or MD5 checksum published for {}.", it.filename)).color(t.weak));
-            let r = ui.add(egui::TextEdit::singleline(&mut d.text).hint_text("Checksum").font(egui::TextStyle::Monospace).desired_width(f32::INFINITY));
+            let r = ui.add(egui::TextEdit::singleline(&mut d.text).hint_text("Checksum").font(egui::TextStyle::Monospace).desired_width(f32::INFINITY).align(egui::Align2::LEFT_CENTER));
             name_node(ctx, &r, egui::accesskit::Role::TextInput, "Checksum");
             if !d.running {
                 r.request_focus();
@@ -1786,11 +1799,9 @@ impl App {
             if !status.0.is_empty() {
                 name_node(ctx, &sr, egui::accesskit::Role::Label, &status.0);
             }
-            ui.horizontal(|ui| {
-                if ui.button("Close").clicked() {
-                    close = true;
-                }
-                if ui.add_enabled(parsed.is_some() && !d.running, egui::Button::new(RichText::new("Verify").color(Color32::WHITE)).fill(t.accent)).clicked() {
+            ui.add_space(4.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add_enabled(parsed.is_some() && !d.running, egui::Button::new(RichText::new("Verify").color(t.onaccent)).fill(t.accent).stroke(Stroke::NONE)).clicked() {
                     let (hex, algo) = parsed.clone().unwrap();
                     let path = Self::final_path(&it);
                     let slot = d.result.clone();
@@ -1802,6 +1813,9 @@ impl App {
                         *slot.lock().unwrap() = Some(r);
                         ctx2.request_repaint();
                     });
+                }
+                if ui.button("Close").clicked() {
+                    close = true;
                 }
             });
         });
@@ -1974,6 +1988,7 @@ impl App {
         self.read_inbox();
         self.schedule(ctx);
         let t = tok(root.visuals().dark_mode);
+        crate::platform::center_window_buttons(52.0);
         egui::Panel::top("toolbar")
             .exact_size(52.0)
             .frame(egui::Frame::new().fill(t.bg).inner_margin(egui::Margin::symmetric(0, 0)))
@@ -2141,9 +2156,9 @@ fn stepper(ctx: &egui::Context, ui: &mut egui::Ui, t: &Tok, name: &str, v: &mut 
     let id = egui::Id::new(name);
     let plus = ui.push_id((id, "plus"), |ui| ui.add_sized([28.0, 22.0], egui::Button::new("+"))).inner;
     name_node(ctx, &plus, egui::accesskit::Role::Button, &format!("Increase {name}"));
-    let val = ui.push_id((id, "value"), |ui| ui.label(RichText::new(v.to_string()).color(t.text))).inner;
+    // The number has a fixed cell, so one and two digits never move the minus button.
+    let val = ui.push_id((id, "value"), |ui| ui.add_sized([28.0, 22.0], egui::Label::new(RichText::new(v.to_string()).color(t.text)))).inner;
     name_node(ctx, &val, egui::accesskit::Role::Label, &format!("{name}: {v}"));
-    ui.add_space(4.0);
     let minus = ui.push_id((id, "minus"), |ui| ui.add_sized([28.0, 22.0], egui::Button::new("−"))).inner;
     name_node(ctx, &minus, egui::accesskit::Role::Button, &format!("Decrease {name}"));
     if plus.clicked() && *v < max {

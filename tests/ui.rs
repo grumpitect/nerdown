@@ -685,3 +685,17 @@ fn a_file_saved_under_another_name_says_so_on_its_row() {
     h.get_by_label_contains("Saved as f (1).bin");
     cleanup("savedas");
 }
+
+#[test]
+fn the_one_button_on_a_missing_row_sits_in_the_same_column_as_every_other_primary_button() {
+    use nerdload::app::Probe;
+    for (tag, w) in [("onebtn900", 900.0), ("onebtn640", 640.0)] {
+        let mut env = Env::test();
+        env.probe = probe_with(Arc::new(Mutex::new(Probe::NoFile)));
+        let mut h = harness(tag, w, 560.0, vec![item(1, "a.iso", State::Paused), item(2, "gone.iso", State::Done)], env);
+        h.run();
+        let (resume, redo) = (h.get_by_label("Resume a.iso").rect(), h.get_by_label("Redownload gone.iso").rect());
+        assert!((resume.left() - redo.left()).abs() < 0.6 && (resume.width() - redo.width()).abs() < 0.6, "{w}: {resume:?} vs {redo:?}");
+        cleanup(tag);
+    }
+}
