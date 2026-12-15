@@ -23,6 +23,28 @@ pub enum State {
     Failed(String),
 }
 
+/// Why a finished download's file is not where it was saved (found by the app's 2 second check).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Gone {
+    #[default]
+    No,
+    /// The file is not there but its folder is.
+    File,
+    /// The whole folder is gone.
+    Folder,
+    /// The file lives on a drive that is not connected (the drive's name).
+    Offline(String),
+    /// A different file now has this name (other size or identity).
+    Replaced,
+}
+
+impl Gone {
+    /// Counts as a missing file that can be downloaded again (an unplugged drive does not).
+    pub fn is_missing(&self) -> bool {
+        matches!(self, Gone::File | Gone::Folder | Gone::Replaced)
+    }
+}
+
 /// One piece of a multi-connection download: bytes `start..end` of the file, filled up to `pos`.
 /// Saved with the item, so a crash or `kill -9` resumes each piece where it stopped.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -106,9 +128,21 @@ pub struct Item {
     #[serde(skip)]
     pub speed: f64,
     /// Set when the download paused because the disk is full: how many more bytes it needs.
-    /// A finished download whose file is no longer on disk (checked by the app every few seconds).
+    /// Whether the finished file is still where it was saved (checked by the app every 2 seconds).
     #[serde(skip)]
-    pub missing: bool,
+    pub gone: Gone,
+    /// Length and inode of the file when it finished, to tell a restored file from a different one.
+    #[serde(default)]
+    pub file_id: Option<(u64, u64)>,
+    /// It came from the browser hand-off, so its link may need a sign-in to work again.
+    #[serde(default)]
+    pub handoff: bool,
+    /// It is being downloaded again after its file went missing.
+    #[serde(skip)]
+    pub again: bool,
+    /// Re-check the stored checksum when this download finishes (it was verified before).
+    #[serde(skip)]
+    pub reverify: bool,
     #[serde(skip)]
     pub need_space: Option<u64>,
     /// Tests only: insist on this much more free space, to fake a full disk.
@@ -147,7 +181,11 @@ impl Item {
             connections: 1,
             limiter: None,
             speed: 0.0,
-            missing: false,
+            gone: Gone::No,
+            file_id: None,
+            handoff: false,
+            again: false,
+            reverify: false,
             need_space: None,
             extra_free_required: 0,
             retry_at: None,
@@ -201,6 +239,8 @@ pub fn run_with(item: Shared, stop: Arc<AtomicBool>, delays: &[u64], stall: Dura
     match result {
         Ok(true) => {
             it.state = State::Done;
+            it.again = false;
+            it.handoff |= it.cookie.is_some();
             it.cookie = None;
             it.finished_at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_secs());
             it.retry_at = None;
@@ -595,6 +635,11 @@ fn finish(item: &Shared, part: &Path) -> Result<(), String> {
     crate::safety::mark_downloaded(&dest, &it.url, it.referer.as_deref());
     if let Some(n) = dest.file_name() {
         it.filename = n.to_string_lossy().into_owned();
+    }
+    #[cfg(unix)]
+    if let Ok(m) = fs::metadata(&dest) {
+        use std::os::unix::fs::MetadataExt;
+        it.file_id = Some((m.len(), m.ino()));
     }
     it.downloaded = fs::metadata(&dest).map(|m| m.len()).unwrap_or(it.downloaded);
     it.total = Some(it.downloaded);

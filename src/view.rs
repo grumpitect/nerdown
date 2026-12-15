@@ -1,7 +1,7 @@
 //! What a row says, in words and numbers. Pure functions, no drawing: the window code
 //! only lays this out, and the tests check it without a window.
 
-use crate::engine::{Item, RETRY_DELAYS, State};
+use crate::engine::{Gone, Item, RETRY_DELAYS, State};
 use crate::urls::parse_urls;
 use std::time::Instant;
 
@@ -313,7 +313,7 @@ pub fn describe(it: &Item, now: Instant, narrow: bool) -> RowView {
         State::Queued => {
             v.status = "Queued";
             v.dot = Dot::WeakRing;
-            v.detail = "Waiting for a free slot".into();
+            v.detail = if it.again { "Downloading again".into() } else { "Waiting for a free slot".into() };
             v.size1 = known.map_or(String::new(), |t| fmt_bytes(t as f64));
             v.bar = None;
         }
@@ -348,12 +348,22 @@ pub fn describe(it: &Item, now: Instant, narrow: bool) -> RowView {
             v.primary = Act::Open;
             v.secondary = Some(Act::ShowInFinder);
             v.bar = None;
-            if it.missing {
-                v.status = "Missing";
-                v.dot = Dot::Paused;
-                v.primary = Act::Redownload;
-                v.secondary = Some(Act::Remove);
-                v.warn = true;
+            match &it.gone {
+                Gone::No => {}
+                Gone::Offline(_) => {
+                    v.status = "Offline";
+                    v.dot = Dot::WeakRing;
+                    v.primary = Act::Open;
+                    v.secondary = Some(Act::Remove);
+                    v.warn = true;
+                }
+                _ => {
+                    v.status = "Missing";
+                    v.dot = Dot::Paused;
+                    v.primary = Act::Redownload;
+                    v.secondary = Some(Act::Remove);
+                    v.warn = true;
+                }
             }
             let size = fmt_bytes(it.downloaded.max(it.total.unwrap_or(0)) as f64);
             v.size1 = size.clone();
@@ -369,8 +379,25 @@ pub fn describe(it: &Item, now: Instant, narrow: bool) -> RowView {
                     None => home_short(&it.dir),
                 }
             };
-            if it.missing {
-                v.detail = if narrow { "File missing.".to_string() } else { format!("The file is no longer in {}.", home_short(&it.dir)) };
+            let verified_note = match it.verified.as_deref() {
+                Some(v) if v.starts_with("bad") => Some("Does not match the checksum".to_string()),
+                _ => None,
+            };
+            let signin = if it.handoff && !narrow { " · May need a sign-in" } else { "" };
+            if it.gone != Gone::No {
+                v.detail = match &it.gone {
+                    Gone::File if narrow => "File missing.".to_string(),
+                    Gone::File => format!("The file is no longer in {}.{signin}", home_short(&it.dir)),
+                    Gone::Folder if narrow => "Folder missing.".to_string(),
+                    Gone::Folder => format!("The folder {} no longer exists.{signin}", home_short(&it.dir)),
+                    Gone::Offline(_) if narrow => "Drive not connected.".to_string(),
+                    Gone::Offline(d) => format!("On \"{d}\", which is not connected."),
+                    Gone::Replaced if narrow => "File replaced.".to_string(),
+                    _ => format!("A different file now has this name.{signin}"),
+                };
+            } else if let Some(bad) = verified_note {
+                v.detail = format!("{} · {bad}", v.detail);
+                v.warn = true;
             } else if let Some(ok) = it.verified.as_deref().filter(|v| v.starts_with("ok")) {
                 v.detail = format!("{} · {}", v.detail, ok.replace("ok ", "Verified "));
             }
@@ -411,6 +438,7 @@ pub fn summary(it: &Item, v: &RowView) -> String {
         (State::Downloading, None) => format!("{}, Downloading, size unknown", it.filename),
         (State::Paused, Some(p)) => format!("{}, Paused, {p} percent", it.filename),
         (State::Failed(_), _) => format!("{}, Failed, {}", it.filename, v.detail),
+        (State::Done, _) if it.gone != Gone::No => format!("{}, {}, {}", it.filename, v.status, v.detail),
         _ => format!("{}, {}", it.filename, v.status),
     }
 }
@@ -454,7 +482,7 @@ pub fn clip_status(fill: &ClipFill) -> (&'static str, String) {
 pub fn matches_filter(it: &Item, q: &str) -> bool {
     let name = it.filename.to_lowercase();
     let url = it.url.to_lowercase();
-    q.to_lowercase().split_whitespace().all(|w| name.contains(w) || url.contains(w))
+    q.to_lowercase().split_whitespace().all(|w| name.contains(w) || url.contains(w) || (w == "missing" && it.gone.is_missing()))
 }
 
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
@@ -465,6 +493,7 @@ pub struct Counts {
     pub paused: usize,
     pub failed: usize,
     pub done: usize,
+    pub missing: usize,
     pub speed: f64,
 }
 
@@ -481,7 +510,12 @@ impl Counts {
                 State::Queued => c.queued += 1,
                 State::Paused => c.paused += 1,
                 State::Failed(_) => c.failed += 1,
-                State::Done => c.done += 1,
+                State::Done => {
+                    c.done += 1;
+                    if it.gone.is_missing() {
+                        c.missing += 1;
+                    }
+                }
             }
         }
         c
@@ -506,7 +540,7 @@ impl Counts {
                 }
             }
         }
-        for (n, w) in [(self.paused, "paused"), (self.failed, "failed")] {
+        for (n, w) in [(self.paused, "paused"), (self.failed, "failed"), (self.missing, "missing")] {
             if n > 0 {
                 parts.push(format!("{n} {w}"));
             }
@@ -618,7 +652,7 @@ mod tests {
     #[test]
     fn a_finished_download_whose_file_is_gone_says_so_and_offers_a_redownload() {
         let mut d = item("a.iso", State::Done);
-        d.missing = true;
+        d.gone = Gone::File;
         let v = describe(&d, Instant::now(), false);
         assert_eq!((v.status, v.primary, v.secondary, v.warn), ("Missing", Act::Redownload, Some(Act::Remove), true));
         assert!(v.detail.starts_with("The file is no longer in"), "{}", v.detail);

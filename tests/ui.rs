@@ -495,7 +495,7 @@ fn a_finished_row_whose_file_was_deleted_says_missing_and_can_be_downloaded_agai
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("here.iso"), b"x").unwrap();
     let mut env = Env::test();
-    env.file_exists = Box::new(|p| p.exists()); // look at the real disk, like the app does
+    env.probe = Box::new(nerdload::app::probe_disk); // look at the real disk, like the app does
     let mut a = item(1, "here.iso", State::Done);
     a.dir = dir.clone();
     let mut b = item(2, "gone.iso", State::Done);
@@ -503,7 +503,7 @@ fn a_finished_row_whose_file_was_deleted_says_missing_and_can_be_downloaded_agai
     let mut h = harness("missing", 900.0, 560.0, vec![a, b], env);
     h.run();
     h.get_by_label("here.iso, Done");
-    h.get_by_label("gone.iso, Missing");
+    h.get_by_label_contains("gone.iso, Missing, The file is no longer in");
     h.get_by_label("Open here.iso");
     assert!(h.query_by_label("Open gone.iso").is_none(), "nothing to open");
     h.get_by_label("Remove gone.iso");
@@ -516,7 +516,7 @@ fn a_finished_row_whose_file_was_deleted_says_missing_and_can_be_downloaded_agai
     h.get_by_label("Redownload gone.iso").click();
     h.run();
     let it = h.state().items().into_iter().find(|i| i.id == 2).unwrap();
-    assert_eq!((it.state, it.downloaded, it.missing), (State::Queued, 0, false));
+    assert_eq!((it.state, it.downloaded, it.gone.clone()), (State::Queued, 0, nerdload::engine::Gone::No));
     let again = h.state().items().into_iter().find(|i| i.id == 1).unwrap();
     assert_eq!(again.state, State::Done, "other rows are untouched");
     cleanup("missing");

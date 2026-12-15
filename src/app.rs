@@ -2,7 +2,7 @@
 //! Layout numbers come from docs/mockups/option-a-spec.md. What a row says lives in view.rs.
 #![allow(deprecated)]
 
-use crate::engine::{self, Item, Shared, State};
+use crate::engine::{self, Gone, Item, Shared, State};
 use crate::inbox;
 use crate::store::{self, Saved, Settings, Theme};
 use crate::urls::parse_urls;
@@ -160,7 +160,7 @@ pub struct Env {
     /// Tell the user about a finished or failed download (title, body).
     pub notify: Box<dyn Fn(&str, &str) + Send + Sync>,
     /// Whether a finished file is still on disk (tests say yes without looking).
-    pub file_exists: Box<dyn Fn(&Path) -> bool + Send + Sync>,
+    pub probe: Box<dyn Fn(&Path) -> Probe + Send + Sync>,
     /// The Dock icon's bar changed: draw it.
     pub dock: Box<dyn Fn(crate::dock::Look) + Send + Sync>,
     /// Number on the Dock icon.
@@ -178,7 +178,7 @@ impl Env {
             pick_folder: Box::new(|dir| rfd::FileDialog::new().set_directory(dir).pick_folder()),
             run_workers: true,
             read_inbox: true,
-            file_exists: Box::new(|p| p.exists()),
+            probe: Box::new(probe_disk),
             dock: Box::new(|look| {
                 let (base, w, h) = crate::dock::decode_png(include_bytes!("../assets/icon-base-512.png"));
                 let img = crate::dock::render(&base, w, h, look);
@@ -199,7 +199,7 @@ impl Env {
             pick_folder: Box::new(|_| None),
             run_workers: false,
             read_inbox: false,
-            file_exists: Box::new(|_| true),
+            probe: Box::new(|_| Probe::Unchecked),
             dock: Box::new(|_| {}),
             notify: Box::new(|_, _| {}),
             badge: Box::new(|_| {}),
@@ -216,6 +216,37 @@ enum Pick {
     Remove,
     NewLink,
     Verify,
+}
+
+/// What the disk says about a finished file's place.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Probe {
+    /// Tests: do not look.
+    Unchecked,
+    /// The file is there (length, inode).
+    Present(u64, u64),
+    NoFile,
+    NoFolder,
+    /// The path is on a drive that is not connected (its name).
+    Offline(String),
+}
+
+/// Look at the real disk for the file at `path`.
+pub fn probe_disk(path: &Path) -> Probe {
+    use std::os::unix::fs::MetadataExt;
+    if let Ok(m) = std::fs::metadata(path) {
+        return Probe::Present(m.len(), m.ino());
+    }
+    let mut comps = path.components();
+    if let (Some(_), Some(c1), Some(c2)) = (comps.next(), comps.next(), comps.next())
+        && c1.as_os_str() == "Volumes"
+    {
+        let vol = Path::new("/Volumes").join(c2.as_os_str());
+        if !vol.exists() {
+            return Probe::Offline(c2.as_os_str().to_string_lossy().into_owned());
+        }
+    }
+    if path.parent().is_some_and(|d| d.exists()) { Probe::NoFile } else { Probe::NoFolder }
 }
 
 /// The "New link" and "Verify checksum" dialogs.
@@ -270,6 +301,7 @@ pub struct App {
     reported: Option<std::collections::HashSet<(u64, bool)>>,
     badge_shown: usize,
     last_file_check: Option<Instant>,
+    bulk_redownload: bool,
     dock_batch: crate::dock::Batch,
     dock_look: Option<crate::dock::Look>,
     last_dock: Option<Instant>,
@@ -325,6 +357,7 @@ impl App {
             reported: None,
             badge_shown: 0,
             last_file_check: None,
+            bulk_redownload: false,
             dock_batch: crate::dock::Batch::default(),
             dock_look: None,
             last_dock: None,
@@ -564,11 +597,20 @@ impl App {
         self.last_file_check = Some(Instant::now());
         for e in &self.entries {
             let mut it = e.item.lock().unwrap();
-            if it.state == State::Done {
-                it.missing = !(self.env.file_exists)(&Self::final_path(&it));
-            } else {
-                it.missing = false;
+            if it.state != State::Done {
+                it.gone = Gone::No;
+                continue;
             }
+            it.gone = match (self.env.probe)(&Self::final_path(&it)) {
+                Probe::Unchecked => Gone::No,
+                Probe::Present(len, ino) => match it.file_id {
+                    Some((l, i)) if l != len || i != ino => Gone::Replaced,
+                    _ => Gone::No,
+                },
+                Probe::NoFile => Gone::File,
+                Probe::NoFolder => Gone::Folder,
+                Probe::Offline(d) => Gone::Offline(d),
+            };
         }
     }
 
@@ -576,20 +618,50 @@ impl App {
     pub fn redownload(&mut self, id: u64) {
         if let Some(e) = self.entries.iter().find(|e| e.item.lock().unwrap().id == id) {
             let mut it = e.item.lock().unwrap();
+            if !it.gone.is_missing() {
+                return;
+            }
             let _ = std::fs::remove_file(it.part_path());
+            it.reverify = it.verified.is_some() && it.checksum.is_some();
             it.state = State::Queued;
-            it.missing = false;
+            it.gone = Gone::No;
+            it.again = true;
             it.downloaded = 0;
             it.total = None;
             it.segments.clear();
             it.etag = None;
             it.last_modified = None;
             it.finished_at = None;
+            it.file_id = None;
             it.verified = None;
             it.retries = 0;
             it.retry_at = None;
             it.note = None;
         }
+    }
+
+    /// A redownloaded file that was verified before is checked again against the stored checksum.
+    fn reverify_finished(&mut self, items: &[Item]) {
+        for it in items.iter().filter(|i| i.state == State::Done && i.reverify) {
+            let Some((hex, algo)) = it.checksum.as_deref().and_then(crate::verify::parse) else { continue };
+            let path = Self::final_path(it);
+            if let Some(e) = self.entries.iter().find(|e| e.item.lock().unwrap().id == it.id) {
+                e.item.lock().unwrap().reverify = false;
+                let slot = e.item.clone();
+                std::thread::spawn(move || {
+                    let ok = crate::verify::hash_file(&path, algo).is_ok_and(|got| got == hex);
+                    slot.lock().unwrap().verified = Some(if ok { format!("ok {}", algo.name()) } else { format!("bad {}", algo.name()) });
+                });
+            }
+        }
+    }
+
+    /// How many finished files are missing, and their total size.
+    pub fn missing_summary(&self) -> (usize, u64) {
+        self.entries.iter().fold((0, 0), |(n, b), e| {
+            let it = e.item.lock().unwrap();
+            if it.state == State::Done && it.gone.is_missing() { (n + 1, b + it.total.unwrap_or(it.downloaded)) } else { (n, b) }
+        })
     }
 
     fn flash(&mut self, text: impl Into<String>) {
@@ -700,6 +772,10 @@ impl App {
             Act::Redownload => self.redownload(id),
             Act::Cancel | Act::Delete => self.confirm = Some((id, act)),
             Act::Open | Act::ShowInFinder => {
+                if let Gone::Offline(d) = &it.gone {
+                    self.flash(format!("Connect \"{d}\" to open this file."));
+                    return;
+                }
                 let p = Self::final_path(&it);
                 let shown = if it.state == State::Done { p.clone() } else { it.part_path() };
                 if !shown.exists() {
@@ -728,6 +804,8 @@ impl App {
         let empty = self.entries.is_empty();
         let narrow = ui.available_width() < 860.0;
         let scope = if filtering { "Shown" } else { "All" };
+        let (missing_n, _) = self.missing_summary();
+        let redo_l = format!("Redownload Missing ({missing_n})");
         let (pause_l, resume_l, clear_l) = (format!("Pause {scope}"), format!("Resume {scope}"), "Clear Finished".to_string());
         let mut actions: Vec<&'static str> = Vec::new();
         ui.horizontal_centered(|ui| {
@@ -768,11 +846,13 @@ impl App {
                 ctx.memory_mut(|m| m.request_focus(filter_id));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let g = ui.add_sized([38.0, 38.0], egui::Button::new(RichText::new("⚙").size(26.0)).frame(false));
+                ui.add_space(PAD);
+                let g = settings_button(ui, &t, self.settings_open);
                 name_node(ctx, &g, egui::accesskit::Role::Button, "Settings");
                 if g.on_hover_text("Settings (⌘,)").clicked() {
                     self.settings_open = true;
                 }
+                ui.add_space(12.0 - ui.spacing().item_spacing.x);
                 if narrow {
                     let m = ui.add_sized([30.0, 30.0], egui::Button::new("…").frame(false));
                     name_node(ctx, &m, egui::accesskit::Role::Button, "More toolbar actions");
@@ -786,13 +866,20 @@ impl App {
                         if ui.add_enabled(can_clear, egui::Button::new(&clear_l)).clicked() {
                             actions.push("clear");
                         }
+                        if missing_n >= 2 && ui.button(&redo_l).clicked() {
+                            actions.push("redownload");
+                        }
                     });
                 } else {
-                    for (label, tag, on, tip) in [
+                    let mut buttons = vec![
                         (&clear_l, "clear", can_clear, "Remove finished downloads from the list. Files stay on disk."),
                         (&resume_l, "resume", can_resume, "Resume paused and failed downloads (⇧⌘U)"),
                         (&pause_l, "pause", can_pause, "Pause active downloads (⇧⌘P)"),
-                    ] {
+                    ];
+                    if missing_n >= 2 {
+                        buttons.insert(0, (&redo_l, "redownload", true, "Download every missing file again from its original link"));
+                    }
+                    for (label, tag, on, tip) in buttons {
                         if ui.add_enabled(on && !empty, egui::Button::new(label)).on_hover_text(tip).clicked() {
                             actions.push(tag);
                         }
@@ -804,6 +891,7 @@ impl App {
             match a {
                 "pause" => self.pause_ids(&vis),
                 "resume" => self.resume_ids(&vis),
+                "redownload" => self.bulk_redownload = true,
                 _ => self.clear_finished(&vis),
             }
         }
@@ -1098,17 +1186,17 @@ impl App {
                         _ => "",
                     };
                     item(ui, v.primary.label(), prim_short, Pick::Act(v.primary), false);
-                    if !it.missing && (v.primary != Act::ShowInFinder && v.secondary != Some(Act::ShowInFinder) || it.state != State::Done) {
+                    if it.gone == Gone::No && (v.primary != Act::ShowInFinder && v.secondary != Some(Act::ShowInFinder) || it.state != State::Done) {
                         item(ui, "Show in Finder", "⇧⌘R", Pick::Act(Act::ShowInFinder), false);
-                    } else if v.primary != Act::ShowInFinder && !it.missing {
+                    } else if v.primary != Act::ShowInFinder && it.gone == Gone::No {
                         item(ui, "Show in Finder", "⇧⌘R", Pick::Act(Act::ShowInFinder), false);
                     }
                     item(ui, "Copy Link", "", Pick::CopyLink, false);
                     item(ui, "Copy File Path", "", Pick::CopyPath, false);
-                    if matches!(&it.state, State::Failed(e) if view::link_expired(e)) {
+                    if matches!(&it.state, State::Failed(e) if view::link_expired(e)) || (it.gone.is_missing() && it.handoff) {
                         item(ui, "New Link…", "", Pick::NewLink, false);
                     }
-                    if it.state == State::Done && !it.missing {
+                    if it.state == State::Done && it.gone == Gone::No {
                         item(ui, "Verify Checksum…", "", Pick::Verify, false);
                     }
                     ui.separator();
@@ -1370,8 +1458,51 @@ impl App {
         }
     }
 
+    fn bulk_dialog(&mut self, ctx: &egui::Context) {
+        if !self.bulk_redownload {
+            return;
+        }
+        let (n, bytes) = self.missing_summary();
+        if n < 2 {
+            self.bulk_redownload = false;
+            return;
+        }
+        let t = tok(ctx.global_style().visuals.dark_mode);
+        let heading = format!("Redownload {n} missing files?");
+        let (mut go, mut cancel) = (false, false);
+        let modal = egui::Modal::new(egui::Id::new("bulk_redownload")).frame(dialog_frame(ctx)).show(ctx, |ui| {
+            ui.set_width(440.0);
+            ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
+            dialog_node(ctx, ui, &heading);
+            ui.label(RichText::new(&heading).size(18.0).color(t.text));
+            ui.label(format!("They download again from their original links ({} total).", view::fmt_bytes(bytes as f64)));
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.add(egui::Button::new(RichText::new(format!("Redownload {n}")).color(t.onaccent)).fill(t.accent).stroke(Stroke::NONE)).clicked() {
+                        go = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        cancel = true;
+                    }
+                });
+            });
+        });
+        if go {
+            let ids: Vec<u64> = self.entries.iter().filter_map(|e| {
+                let it = e.item.lock().unwrap();
+                (it.state == State::Done && it.gone.is_missing()).then_some(it.id)
+            }).collect();
+            for id in ids {
+                self.redownload(id);
+            }
+            self.bulk_redownload = false;
+        } else if cancel || modal.should_close() {
+            self.bulk_redownload = false;
+        }
+    }
+
     fn small_dialog_open(&self) -> bool {
-        self.new_link.is_some() || self.verify.is_some()
+        self.new_link.is_some() || self.verify.is_some() || self.bulk_redownload
     }
 
     fn shortcuts(&mut self, ctx: &egui::Context) {
@@ -1445,8 +1576,14 @@ impl App {
         if !matches!(u.scheme(), "http" | "https") {
             return false;
         }
+        if self.find(id).is_some_and(|i| i.state == State::Done) {
+            self.redownload(id);
+        }
         if let Some(e) = self.entries.iter().find(|e| e.item.lock().unwrap().id == id) {
             let mut it = e.item.lock().unwrap();
+            if it.state == State::Done {
+                return false;
+            }
             it.url = u.to_string();
             it.retries = 0;
             it.retry_at = None;
@@ -1469,7 +1606,12 @@ impl App {
             ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
             dialog_node(ctx, ui, "New link");
             ui.label(RichText::new("New link").size(18.0).color(t.text));
-            ui.label(RichText::new(format!("Paste a fresh link for {}. The part already downloaded is kept when it is the same file.", it.filename)).color(t.weak));
+            let blurb = if it.state == State::Done {
+                format!("Paste a new link to download {} again.", it.filename)
+            } else {
+                format!("Paste a fresh link for {}. The part already downloaded is kept when it is the same file.", it.filename)
+            };
+            ui.label(RichText::new(blurb).color(t.weak));
             let r = ui.add(egui::TextEdit::singleline(&mut d.text).hint_text("https://").desired_width(f32::INFINITY));
             name_node(ctx, &r, egui::accesskit::Role::TextInput, "New link address");
             r.request_focus();
@@ -1593,6 +1735,7 @@ impl App {
             }
         }
         self.reported = Some(now);
+        self.reverify_finished(&items);
         if self.last_dock.is_none_or(|t| t.elapsed() >= Duration::from_millis(500)) {
             self.last_dock = Some(Instant::now());
             let look = self.dock_batch.look(&items, Instant::now(), self.focused);
@@ -1744,6 +1887,7 @@ impl App {
             self.settings_dialog(ctx);
         }
         self.confirm_dialog(ctx);
+        self.bulk_dialog(ctx);
         self.new_link_dialog(ctx);
         self.verify_dialog(ctx);
         self.quit_dialog(ctx);
@@ -1879,6 +2023,38 @@ fn name_node(ctx: &egui::Context, r: &egui::Response, role: egui::accesskit::Rol
             n.set_label(name.to_string());
         }
     });
+}
+
+/// The Settings button: two sliders drawn as lines with ring knobs (24 unit grid, shown at 18 pt),
+/// a 30 pt quiet button with a 7 pt radius. Hover fills with bg3, pressed or open with line.
+fn settings_button(ui: &mut egui::Ui, t: &Tok, open: bool) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::click());
+    let down = resp.is_pointer_button_down_on();
+    let fill = if open || down { Some(t.line) } else if resp.hovered() { Some(t.bg3) } else { None };
+    if let Some(f) = fill {
+        ui.painter().rect_filled(rect, 7.0, f);
+    }
+    if resp.has_focus() {
+        ui.painter().rect_stroke(rect.expand(2.0), 9.0, Stroke::new(2.0, t.accent), egui::StrokeKind::Outside);
+    }
+    let ink = if open || down || resp.hovered() { t.text } else { t.weak };
+    let k = 18.0 / 24.0;
+    let o = rect.center() - vec2(9.0, 9.0);
+    let pt = |x: f32, y: f32| Pos2::new(o.x + x * k, o.y + y * k);
+    let stroke = Stroke::new(1.5, ink);
+    let p = ui.painter();
+    let line = |a: Pos2, b: Pos2| {
+        p.line_segment([a, b], stroke);
+        p.circle_filled(a, 0.75, ink);
+        p.circle_filled(b, 0.75, ink);
+    };
+    line(pt(4.0, 8.0), pt(12.0, 8.0));
+    line(pt(18.0, 8.0), pt(20.0, 8.0));
+    p.circle_stroke(pt(15.0, 8.0), 3.0 * k, stroke);
+    line(pt(4.0, 16.0), pt(6.0, 16.0));
+    line(pt(12.0, 16.0), pt(20.0, 16.0));
+    p.circle_stroke(pt(9.0, 16.0), 3.0 * k, stroke);
+    resp
 }
 
 /// The frame of every dialog: 24 points of room on all sides (spec section 6).
