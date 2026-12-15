@@ -167,6 +167,8 @@ pub struct Env {
     pub dock: Box<dyn Fn(crate::dock::Look) + Send + Sync>,
     /// Number on the Dock icon.
     pub badge: Box<dyn Fn(usize) + Send + Sync>,
+    /// Called once for every download the browser adds (the Dock icon bounces).
+    pub bounce: Box<dyn Fn() + Send + Sync>,
     /// Really hold the Mac awake (a helper process); tests only look at `awake_wanted`.
     pub hold_awake: bool,
 }
@@ -188,6 +190,7 @@ impl Env {
             }),
             notify: Box::new(crate::platform::notify),
             badge: Box::new(crate::platform::set_badge),
+            bounce: Box::new(crate::platform::bounce_dock),
             hold_awake: true,
         }
     }
@@ -205,6 +208,7 @@ impl Env {
             dock: Box::new(|_| {}),
             notify: Box::new(|_, _| {}),
             badge: Box::new(|_| {}),
+            bounce: Box::new(|| {}),
             hold_awake: false,
         }
     }
@@ -492,16 +496,29 @@ impl App {
         Ok(name)
     }
 
+    /// Hand jobs to the app as the inbox would (tests).
+    pub fn take_jobs_for_test(&mut self, jobs: Vec<inbox::Job>) {
+        self.take_jobs(jobs);
+    }
+
     /// Take jobs the browser queued, about four times a second.
     fn read_inbox(&mut self) {
         if !self.env.read_inbox || self.last_inbox.is_some_and(|t| t.elapsed() < Duration::from_millis(250)) {
             return;
         }
         self.last_inbox = Some(Instant::now());
+        self.take_jobs(inbox::drain());
+    }
+
+    /// Add the downloads a browser handed over. Each new one bounces the Dock icon once.
+    fn take_jobs(&mut self, jobs: Vec<inbox::Job>) {
         let (mut names, mut dups) = (Vec::new(), Vec::new());
-        for j in inbox::drain() {
+        for j in jobs {
             match self.add_job(j) {
-                Ok(n) => names.push(n),
+                Ok(n) => {
+                    names.push(n);
+                    (self.env.bounce)();
+                }
                 Err(n) if !n.is_empty() => dups.push(n),
                 Err(_) => {}
             }

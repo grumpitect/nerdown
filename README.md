@@ -20,7 +20,8 @@ file has gone missing so you can download it again with one click.
 - **Several connections per download** (1 to 16, 8 by default), with one speed limit shared by everything.
 - **Starts fast.** The window is up almost at once, even with a long list.
 - **Chrome hand-off.** With the small extension installed, downloads Chrome starts are sent to Nerdown, even when
-  the app is closed (it starts itself), with the browser's cookies and referrer so signed-in links work.
+  the app is closed (it starts itself), with the browser's cookies and referrer so signed-in links work. Each one bounces the Dock icon once, so you see it
+  arrived.
 - **Clipboard links, carefully.** The Add dialog fills itself from the clipboard only when the whole text is http or
   https links separated by spaces or line breaks. Anything else is ignored.
 - **Missing files are noticed.** If a finished file is deleted, moved, or its drive is unplugged, the row says so

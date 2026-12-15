@@ -701,3 +701,25 @@ fn the_one_button_on_a_missing_row_lays_out_exactly_like_every_other_primary_but
         cleanup(tag);
     }
 }
+
+#[test]
+fn each_download_the_browser_adds_bounces_the_dock_once_and_other_adds_do_not() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let bounces = Arc::new(AtomicUsize::new(0));
+    let mut env = Env::test();
+    let b = bounces.clone();
+    env.bounce = Box::new(move || {
+        b.fetch_add(1, Ordering::SeqCst);
+    });
+    let mut h = harness("bounce", 900.0, 560.0, vec![], env);
+    let job = |u: &str| nerdown::inbox::Job { url: u.to_string(), ..Default::default() };
+    h.state_mut().take_jobs_for_test(vec![job("https://a.com/one.zip"), job("https://a.com/two.zip")]);
+    assert_eq!(bounces.load(Ordering::SeqCst), 2, "one bounce per new download");
+    // The same link again, and a link that is not http(s), add nothing and bounce nothing.
+    h.state_mut().take_jobs_for_test(vec![job("https://a.com/one.zip"), job("ftp://a.com/x"), job("")]);
+    assert_eq!(bounces.load(Ordering::SeqCst), 2);
+    // Pasting links in the window is the user's own action: no bounce.
+    h.state_mut().open_add();
+    assert_eq!(bounces.load(Ordering::SeqCst), 2);
+    cleanup("bounce");
+}

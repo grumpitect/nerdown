@@ -65,6 +65,22 @@ pub fn set_badge(n: usize) {
 #[cfg(not(target_os = "macos"))]
 pub fn set_badge(_n: usize) {}
 
+/// Bounce the Dock icon once, as feedback for a download the browser just handed over. macOS ignores the
+/// request while the app is the active one, which is right: the new row is in front of the user then.
+/// Safe from any thread: the request is queued to the main thread, never waited for (the caller may hold the app lock).
+#[cfg(target_os = "macos")]
+pub fn bounce_dock() {
+    dispatch2::DispatchQueue::main().exec_async(|| {
+        use objc2::MainThreadMarker;
+        use objc2_app_kit::{NSApplication, NSRequestUserAttentionType};
+        let Some(mtm) = MainThreadMarker::new() else { return };
+        NSApplication::sharedApplication(mtm).requestUserAttention(NSRequestUserAttentionType::InformationalRequest);
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn bounce_dock() {}
+
 /// Holds the Mac awake (idle sleep only; the screen may still turn off) while it lives.
 pub struct AwakeLock(Child);
 

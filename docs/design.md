@@ -410,3 +410,14 @@ The owner chose direction A from docs/mockups/row-buttons-a.html (b and c are ke
 
 The Chrome extension uses the app's monogram icon: `extension/icons/icon-16|32|48|128.png`, scaled from `assets/icon-256.png`,
 listed under `icons` and `action.default_icon` in the manifest. Re-scale them if the app icon changes.
+
+## Dock bounce and the download bubble (2026-12-15)
+
+- Every download the Chrome extension hands over bounces the Dock icon once (`platform::bounce_dock`, an informational
+  attention request that macOS ignores while the app is active). It is queued to the main thread and never waited for,
+  because the inbox is read on the pump thread while the app lock is held. Downloads added in the window do not bounce.
+- Chrome opens its download bubble the moment a download starts, before the extension can cancel it, and a cancelled
+  and erased download left an empty bubble under the toolbar button until the user clicked away. While the extension is
+  on it now switches Chrome's download pop-up off (`downloads.ui` permission, `chrome.downloads.setUiOptions`). A
+  download that the app does not take (app missing, a blob or data link) turns the pop-up back on until that download
+  ends and shows a "Kept in Chrome" notification, so it never goes unseen.
