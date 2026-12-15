@@ -1,6 +1,6 @@
 //! Hand-off from the browser: a folder of job files and a lock the running app holds.
 //!
-//! The Chrome helper (`nerdload-host`) drops one JSON file per download into the inbox,
+//! The Chrome helper (`nerdown-host`) drops one JSON file per download into the inbox,
 //! then starts the app if the lock is free. The app takes the lock first thing, reads the
 //! inbox at start and keeps reading it while it runs. A file is removed only after it was
 //! read, so a job is never lost between the two programs.
@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// One download the browser wants nerdload to take over.
+/// One download the browser wants Nerdown to take over.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Job {
@@ -39,7 +39,7 @@ fn lock_path() -> PathBuf {
     data_dir().join("app.lock")
 }
 
-/// Take the single-instance lock. `Some` means no other nerdload runs: keep the file
+/// Take the single-instance lock. `Some` means no other Nerdown runs: keep the file
 /// alive for as long as the app runs. The lock goes away with the process, even on a crash.
 pub fn try_lock_app() -> Option<File> {
     fs::create_dir_all(data_dir()).ok()?;

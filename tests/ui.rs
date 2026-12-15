@@ -5,21 +5,21 @@
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use nerdload::app::{App, Env};
-use nerdload::engine::{Item, State};
-use nerdload::store::Saved;
+use nerdown::app::{App, Env};
+use nerdown::engine::{Item, State};
+use nerdown::store::Saved;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 fn item(id: u64, name: &str, state: State) -> Item {
     let url = url::Url::parse(&format!("https://example.com/{name}")).unwrap();
-    let mut it = Item::new(id, &url, PathBuf::from("/tmp/nerdload-ui-test"));
+    let mut it = Item::new(id, &url, PathBuf::from("/tmp/nerdown-ui-test"));
     it.state = state;
     it
 }
 
 fn tmp(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("nerdload-ui-{tag}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("nerdown-ui-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
     d.join("state.json")
 }
@@ -36,13 +36,13 @@ fn harness(tag: &str, w: f32, h: f32, items: Vec<Item>, env: Env) -> Harness<'st
             // and styled again below.
             App::with(&egui::Context::default(), path.clone(), saved, env)
         });
-    nerdload::app::apply_style(&h.ctx);
+    nerdown::app::apply_style(&h.ctx);
     h.run();
     h
 }
 
 fn cleanup(tag: &str) {
-    let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("nerdload-ui-{tag}-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("nerdown-ui-{tag}-{}", std::process::id())));
 }
 
 fn downloading(id: u64, name: &str) -> Item {
@@ -262,7 +262,7 @@ fn a_finished_row_opens_through_the_swapped_env() {
         o.lock().unwrap().push(p.to_path_buf());
         true
     });
-    let dir = std::env::temp_dir().join(format!("nerdload-ui-open-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("nerdown-ui-open-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("e.dmg"), b"x").unwrap();
     let mut done = item(5, "e.dmg", State::Done);
@@ -282,7 +282,7 @@ fn quitting_with_active_downloads_asks_first() {
     assert!(!h.state_mut().request_quit(), "two active downloads: must ask");
     h.run();
     assert!(h.state().is_quit_open());
-    assert!(h.get_all_by_label("Quit nerdload?").count() >= 1);
+    assert!(h.get_all_by_label("Quit Nerdown?").count() >= 1);
     h.get_by_label_contains("2 downloads will pause and resume next time.");
     h.get_by_label("Keep Downloading").click();
     h.run();
@@ -381,7 +381,7 @@ fn an_expired_link_can_be_replaced_and_the_row_queues_again() {
 
 #[test]
 fn verifying_a_checksum_reports_a_match_and_remembers_it() {
-    let dir = std::env::temp_dir().join(format!("nerdload-verify-ui-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("nerdown-verify-ui-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("a.iso"), b"abc").unwrap();
     let mut it = item(1, "a.iso", State::Done);
@@ -446,7 +446,7 @@ fn a_multi_connection_row_shows_its_connection_chip_in_both_themes() {
     for dark in [true, false] {
         let mut it = downloading(1, "big.iso");
         it.connections = 8;
-        it.segments = vec![nerdload::engine::Seg { start: 0, end: 10, pos: 5 }];
+        it.segments = vec![nerdown::engine::Seg { start: 0, end: 10, pos: 5 }];
         let mut h = harness("chip", 900.0, 560.0, vec![it], Env::test());
         h.ctx.set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
         h.run();
@@ -471,7 +471,7 @@ fn contrast(a: egui::Color32, b: egui::Color32) -> f64 {
 #[test]
 fn both_themes_keep_text_and_control_edges_readable() {
     for dark in [true, false] {
-        let t = nerdload::app::tok(dark);
+        let t = nerdown::app::tok(dark);
         let name = if dark { "dark" } else { "light" };
         for (bgname, bg) in [("bg", t.bg), ("bg2", t.bg2), ("sel", t.sel), ("hover", t.hover)] {
             for (fgname, fg) in [("text", t.text), ("weak", t.weak), ("paused", t.paused), ("done", t.done), ("fail", t.fail), ("accent", t.accent)] {
@@ -491,11 +491,11 @@ fn both_themes_keep_text_and_control_edges_readable() {
 
 #[test]
 fn a_finished_row_whose_file_was_deleted_says_missing_and_can_be_downloaded_again() {
-    let dir = std::env::temp_dir().join(format!("nerdload-missing-ui-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("nerdown-missing-ui-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("here.iso"), b"x").unwrap();
     let mut env = Env::test();
-    env.probe = Box::new(nerdload::app::probe_disk); // look at the real disk, like the app does
+    env.probe = Box::new(nerdown::app::probe_disk); // look at the real disk, like the app does
     let mut a = item(1, "here.iso", State::Done);
     a.dir = dir.clone();
     let mut b = item(2, "gone.iso", State::Done);
@@ -516,7 +516,7 @@ fn a_finished_row_whose_file_was_deleted_says_missing_and_can_be_downloaded_agai
     h.get_by_label("Redownload gone.iso").click();
     h.run();
     let it = h.state().items().into_iter().find(|i| i.id == 2).unwrap();
-    assert_eq!((it.state, it.downloaded, it.gone.clone()), (State::Queued, 0, nerdload::engine::Gone::No));
+    assert_eq!((it.state, it.downloaded, it.gone.clone()), (State::Queued, 0, nerdown::engine::Gone::No));
     let again = h.state().items().into_iter().find(|i| i.id == 1).unwrap();
     assert_eq!(again.state, State::Done, "other rows are untouched");
     cleanup("missing");
@@ -525,7 +525,7 @@ fn a_finished_row_whose_file_was_deleted_says_missing_and_can_be_downloaded_agai
 
 #[test]
 fn the_dock_icon_follows_real_progress_and_ends_green() {
-    use nerdload::dock::Look;
+    use nerdown::dock::Look;
     let seen = Arc::new(Mutex::new(Vec::<Look>::new()));
     let mut env = Env::test();
     let s = seen.clone();
@@ -541,7 +541,7 @@ fn the_dock_icon_follows_real_progress_and_ends_green() {
 
 #[test]
 fn a_list_of_only_old_finished_rows_leaves_the_icon_idle() {
-    use nerdload::dock::Look;
+    use nerdown::dock::Look;
     let seen = Arc::new(Mutex::new(Vec::<Look>::new()));
     let mut env = Env::test();
     let s = seen.clone();
@@ -579,10 +579,10 @@ fn settings_is_a_grouped_form_that_changes_things_at_once() {
     h.get_by_label("Theme: Dark").click();
     h.run();
     h.run();
-    assert_eq!(h.state().settings().theme, nerdload::store::Theme::Dark);
+    assert_eq!(h.state().settings().theme, nerdown::store::Theme::Dark);
     h.get_by_label("Theme: Light").click();
     h.run();
-    assert_eq!(h.state().settings().theme, nerdload::store::Theme::Light);
+    assert_eq!(h.state().settings().theme, nerdown::store::Theme::Light);
     // Esc closes it.
     h.get_by_label("Done").click();
     h.run();
@@ -604,18 +604,18 @@ fn return_in_the_cancel_dialog_keeps_the_download_never_deletes_it() {
     cleanup("returnkeeps");
 }
 
-fn probe_with(p: Arc<Mutex<nerdload::app::Probe>>) -> Box<dyn Fn(&std::path::Path) -> nerdload::app::Probe + Send + Sync> {
+fn probe_with(p: Arc<Mutex<nerdown::app::Probe>>) -> Box<dyn Fn(&std::path::Path) -> nerdown::app::Probe + Send + Sync> {
     Box::new(move |_| p.lock().unwrap().clone())
 }
 
 #[test]
 fn each_way_a_file_can_be_gone_is_named_and_offers_the_right_action() {
-    use nerdload::app::Probe;
+    use nerdown::app::Probe;
     let probe = Arc::new(Mutex::new(Probe::NoFolder));
     let mut env = Env::test();
     env.probe = probe_with(probe.clone());
     let mut a = item(1, "a.iso", State::Done);
-    a.dir = PathBuf::from("/tmp/nerdload-missing-folder");
+    a.dir = PathBuf::from("/tmp/nerdown-missing-folder");
     let mut h = harness("variants", 900.0, 560.0, vec![a], env);
     h.run();
     h.get_by_label_contains("a.iso, Missing, The folder");
@@ -643,20 +643,20 @@ fn each_way_a_file_can_be_gone_is_named_and_offers_the_right_action() {
 
 #[test]
 fn the_menu_item_redownloads_one_at_once_asks_for_several_and_says_when_none() {
-    use nerdload::app::Probe;
-    use nerdload::menu::MenuAction;
+    use nerdown::app::Probe;
+    use nerdown::menu::MenuAction;
     let probe = Arc::new(Mutex::new(Probe::Present(1, 1)));
     let mut env = Env::test();
     env.probe = probe_with(probe.clone());
     let mut h = harness("menuredo", 900.0, 560.0, vec![item(1, "a.iso", State::Done), item(2, "b.iso", State::Done)], env);
     h.run();
-    nerdload::menu::push_for_test(MenuAction::RedownloadMissing);
+    nerdown::menu::push_for_test(MenuAction::RedownloadMissing);
     h.run();
     h.get_by_label_contains("No files are missing");
     *probe.lock().unwrap() = Probe::NoFile;
     std::thread::sleep(std::time::Duration::from_millis(2100));
     h.run();
-    nerdload::menu::push_for_test(MenuAction::RedownloadMissing);
+    nerdown::menu::push_for_test(MenuAction::RedownloadMissing);
     h.run();
     assert!(h.query_all_by_label("Redownload 2 missing files?").count() > 0);
     h.get_by_label("Cancel").click();
@@ -688,7 +688,7 @@ fn a_file_saved_under_another_name_says_so_on_its_row() {
 
 #[test]
 fn the_one_button_on_a_missing_row_lays_out_exactly_like_every_other_primary_button() {
-    use nerdload::app::Probe;
+    use nerdown::app::Probe;
     for (tag, w) in [("onebtn900", 900.0), ("onebtn640", 640.0)] {
         let mut env = Env::test();
         env.probe = probe_with(Arc::new(Mutex::new(Probe::NoFile)));

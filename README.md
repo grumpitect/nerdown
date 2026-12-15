@@ -1,16 +1,16 @@
-<p align="center"><img src="docs/nerdload-icon.png" width="128" alt="nerdload icon"></p>
+<p align="center"><img src="docs/nerdown-icon.png" width="128" alt="Nerdown icon"></p>
 
-# nerdload
+# Nerdown
 
 **A fast, resumable download manager for your Mac, with Chrome hand-off.**
 
-nerdload is a small, free, open-source macOS app written in Rust. Paste links (or let Chrome hand them over), and it
+Nerdown is a small, free, open-source macOS app written in Rust. Paste links (or let Chrome hand them over), and it
 downloads them in several connections at once, keeps going after a crash or a restart, and tells you plainly when a
 file has gone missing so you can download it again with one click.
 
 <p align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/window-dark.png">
-  <img src="docs/window-light.png" width="700" alt="nerdload's window with a download running, a missing file, a paused and a failed download">
+  <img src="docs/window-light.png" width="700" alt="Nerdown's window with a download running, a missing file, a paused and a failed download">
 </picture></p>
 
 ## Features
@@ -19,7 +19,7 @@ file has gone missing so you can download it again with one click.
   the pieces saved on disk. Failed downloads can be retried, and a dead link can be replaced with a fresh one.
 - **Several connections per download** (1 to 16, 8 by default), with one speed limit shared by everything.
 - **Starts fast.** The window is up almost at once, even with a long list.
-- **Chrome hand-off.** With the small extension installed, downloads Chrome starts are sent to nerdload, even when
+- **Chrome hand-off.** With the small extension installed, downloads Chrome starts are sent to Nerdown, even when
   the app is closed (it starts itself), with the browser's cookies and referrer so signed-in links work.
 - **Clipboard links, carefully.** The Add dialog fills itself from the clipboard only when the whole text is http or
   https links separated by spaces or line breaks. Anything else is ignored.
@@ -39,18 +39,18 @@ file has gone missing so you can download it again with one click.
 You need a Mac and [Rust](https://rustup.rs).
 
 ```sh
-git clone https://github.com/grumpitect/nerdload.git
-cd nerdload
+git clone https://github.com/grumpitect/nerdown.git
+cd nerdown
 scripts/install.sh
 ```
 
-That builds a release, puts **nerdload.app** in `~/Applications`, and registers the Chrome helper. Open the app from
+That builds a release, puts **Nerdown.app** in `~/Applications`, and registers the Chrome helper. Open the app from
 there.
 
 To send Chrome downloads to it, once:
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
-2. Click **Load unpacked** and pick `~/Applications/nerdload.app/Contents/Resources/chrome-extension`.
+2. Click **Load unpacked** and pick `~/Applications/Nerdown.app/Contents/Resources/chrome-extension`.
 
 To remove everything the installer added (your downloads and list stay): `scripts/install.sh --uninstall`.
 
@@ -77,7 +77,7 @@ To run it without installing: `cargo run --release`.
 | ⇧⌘R | Show in Finder |
 | ⌫ | Remove the selected finished or failed row |
 
-Your list and settings live in `~/Library/Application Support/nerdload`. Quitting asks first when something is
+Your list and settings live in `~/Library/Application Support/nerdown`. Quitting asks first when something is
 downloading, and pauses it so it resumes next time.
 
 ## How it works
@@ -87,7 +87,7 @@ downloading, and pauses it so it resumes next time.
 - `src/app.rs` and `src/view.rs` are the window (egui, with the macOS menu bar through `muda`); `view.rs` decides
   what each row says and offers, and is tested on its own.
 - `src/store.rs` saves settings and the list. `src/urls.rs` parses links and names files.
-- `src/inbox.rs`, `src/bin/nerdload-host.rs` and `extension/` are the Chrome hand-off: the extension talks to a
+- `src/inbox.rs`, `src/bin/nerdown-host.rs` and `extension/` are the Chrome hand-off: the extension talks to a
   native helper, which queues a job in a folder the app reads (and starts the app if it is closed).
 - `src/platform.rs`, `src/dock.rs`, `src/safety.rs` and `src/verify.rs` are the Mac details: notifications, the
   Dock icon and badge, quarantine flags, and checksums.

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>nerdload mockup, Option A: Quiet list (v3)</title>
+<title>Nerdown mockup, Option A: Quiet list (v3)</title>
 <meta name="claude:search" content="Interactive mockup of a macOS download manager window, option A version 3: a strict column grid with quiet row actions, menu bar, settings window and phase labels. Dark or light, 900 or 640 wide.">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -403,7 +403,7 @@ function statusBar(all, shown, filtered) {
   if (!all) return `<div class="sb"></div>`;
   const c = counts(all);
   const speeds = all.filter(i => i.state === 'downloading').reduce((a, i) => a + parseFloat(i.speed), 0);
-  const awake = !P1 && c.c.downloading > 0 ? `<span class="it" title="nerdload is keeping your Mac awake while it downloads. Turn this off in Settings.">${G('sun')}<span class="w-only">Keeping Mac awake</span></span><span class="vsep"></span>` : '';
+  const awake = !P1 && c.c.downloading > 0 ? `<span class="it" title="Nerdown is keeping your Mac awake while it downloads. Turn this off in Settings.">${G('sun')}<span class="w-only">Keeping Mac awake</span></span><span class="vsep"></span>` : '';
   const lim = !P1 ? `<span class="it click lnk" role="button" title="Open Settings to change the speed limit">Limited to <span class="d">5</span> MB/s</span><span class="vsep"></span>` : '';
   return `<div class="sb"><span class="it">${filtered ? `${num(shown.length + ' of ' + all.length)} shown · ` : ''}<span class="w-only">${num(c.wide)}</span><span class="n-only">${num(c.short)}</span></span><span class="sp"></span>
     ${awake}${lim}<span class="it strong">${num(speeds.toFixed(1) + ' MB/s')}</span></div>`;
@@ -478,20 +478,20 @@ function expiredPanel() {
   return `<div class="anchored fade" id="anch" role="dialog" aria-label="New link for openstreetmap-iran-latest.osm.pbf">
     <div class="small">Paste a new link to continue from <span class="d">62</span>%</div>
     <div class="field focus" style="font-size:13px">https://download.example.de/asia/iran-latest.osm.pbf?token=c41e</div>
-    <div class="small weak">The new link must give the same file (<span class="d">1.1</span> GB). nerdload checks the size first.</div>
+    <div class="small weak">The new link must give the same file (<span class="d">1.1</span> GB). Nerdown checks the size first.</div>
     <div class="drow"><span class="sp"></span><button class="btn">Close</button><button class="btn primary">Continue</button></div></div>`;
 }
 function emptyBlock() {
   return `<div class="empty"><h2>No downloads yet</h2><p>Copy a link, then press ⌘N.</p><button class="btn primary" aria-label="Add Downloads…">${G('plus')}Add Downloads…</button></div>`;
 }
 function notifyHTML() {
-  return `<div class="notif fade"><div class="nicon">${iconSVG(40)}</div><div class="ntext"><div class="nhead"><span class="napp">nerdload</span><span class="weak">now</span></div>
+  return `<div class="notif fade"><div class="nicon">${iconSVG(40)}</div><div class="ntext"><div class="nhead"><span class="napp">Nerdown</span><span class="weak">now</span></div>
   <div class="ntitle">Download finished</div><div class="nbody">ubuntu-24.04.iso, ${num('5.8 GB')}</div></div><button class="btn" title="Show in Finder">Show</button></div>`;
 }
 function dockHTML(active) {
   const other = ['#8E8E93', '#6E6E73', '#AEAEB2', '#636366'].map(c => `<div class="dapp"><svg viewBox="0 0 1024 1024" width="52" height="52"><rect x="100" y="100" width="824" height="824" rx="185" fill="${c}"/></svg></div>`).join('');
   return `<div class="dockwrap"><div class="wall"><div class="dock">${other}<div class="dsep"></div>
-    <div class="dapp" title="nerdload">${iconSVG(52)}<span class="dbadge">${active}</span><span class="ddot"></span></div></div></div>
+    <div class="dapp" title="Nerdown">${iconSVG(52)}<span class="dbadge">${active}</span><span class="ddot"></span></div></div></div>
   <div class="dcap">Dock: the monogram stays as it is; the badge shows active downloads (${active}). No progress is drawn into the icon. Drawn by macOS (NSDockTile badge), not egui.</div></div>`;
 }
 
@@ -517,7 +517,7 @@ function body(scr) {
   if (scr.startsWith('add')) html += `<div class="scrim fade"></div><div class="dwrap">${addDialog(scr)}</div>`;
   if (scr === 'cancel') html += `<div class="scrim fade"></div><div class="dwrap">${confirmDialog('Cancel this download?', 'The partly downloaded file will be deleted.', `ubuntu-24.04.iso, ${num('3.4 GB of 5.8 GB')}`,
     '<button class="btn danger">Delete Partial File</button>', '<button class="btn primary focus">Keep Downloading</button>')}</div>`;
-  if (scr === 'quit') html += `<div class="scrim fade"></div><div class="dwrap">${confirmDialog('Quit nerdload?', `${num(String(counts(all).active))} downloads will pause and resume next time.`, '',
+  if (scr === 'quit') html += `<div class="scrim fade"></div><div class="dwrap">${confirmDialog('Quit Nerdown?', `${num(String(counts(all).active))} downloads will pause and resume next time.`, '',
     '<button class="btn">Quit</button>', '<button class="btn primary focus">Keep Downloading</button>')}</div>`;
   if (scr === 'verify') html += `<div class="scrim fade"></div><div class="dwrap">${verifyDialog()}</div>`;
   if (scr === 'context') html += ctxMenu();
@@ -597,7 +597,7 @@ function render() {
   const W = S.size === '640' ? 640 : 900;
   stage.style.width = W + 'px';
   let html = '';
-  if (S.screen === 'menus') html += `<div class="menubar"><span class="apple"></span><b>nerdload</b><span>File</span><span>Edit</span><span>View</span><span class="open" id="dl">Download</span><span>Window</span><span>Help</span></div>`;
+  if (S.screen === 'menus') html += `<div class="menubar"><span class="apple"></span><b>Nerdown</b><span>File</span><span>Edit</span><span>View</span><span class="open" id="dl">Download</span><span>Window</span><span>Help</span></div>`;
   html += frame(body(S.screen));
   if (S.screen === 'notify') html += notifyHTML();
   if (S.screen === 'settings') html += settingsWindow();

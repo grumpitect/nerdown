@@ -1,4 +1,4 @@
-# nerdload UI/UX design spec
+# Nerdown UI/UX design spec
 
 Scope: egui/eframe 0.38 desktop window over `engine::run` (src/engine.rs) and `parse_urls` (src/urls.rs).
 Engine states used as-is: Queued, Downloading, Paused, Done, Failed(String). There is no Canceled state:
@@ -6,7 +6,7 @@ cancel removes the row.
 
 ## 1. Window
 
-- Title "nerdload". Default size 900 x 560, minimum 640 x 400. Size and position saved (eframe persistence).
+- Title "Nerdown". Default size 900 x 560, minimum 640 x 400. Size and position saved (eframe persistence).
 - Layout, top to bottom:
   1. Toolbar (height 40): left "+ Add downloads"; right "Pause all", "Resume all", "Clear finished", then the settings icon.
   2. Download list (scroll area, fills the rest). Newest row at the top.
@@ -116,7 +116,7 @@ Modal, width 480, opened by the settings icon or Cmd+,. Changes apply at once an
 - "Downloads at the same time": slider 1 to 8, default 3. Lowering it never stops running downloads; it applies
   as they finish.
 - "Read links from the clipboard when adding downloads": checkbox, default on.
-- "Resume unfinished downloads when nerdload starts": checkbox, default on.
+- "Resume unfinished downloads when Nerdown starts": checkbox, default on.
 - "Theme": System, Light, Dark (radio), default System.
 - Button "Done" closes.
 
@@ -186,7 +186,7 @@ Group "empty state": "No downloads yet" | "Copy a link, then press Cmd+N."
 Group "status bar": "{a} downloading, {q} queued, {p} paused · {speed} total"
 
 Group "settings": "Settings" | "Download folder" | "Choose folder…" | "Downloads at the same time"
-| "Read links from the clipboard when adding downloads" | "Resume unfinished downloads when nerdload starts"
+| "Read links from the clipboard when adding downloads" | "Resume unfinished downloads when Nerdown starts"
 | "Theme" | "System" | "Light" | "Dark" | "Done"
 
 ## Map notes
@@ -271,12 +271,12 @@ Decisions:
 - Retry: a network failure is retried 5 times inside one run (5, 15, 45, 120, 300 s). After that the row is Failed with a Retry
   button, and Retry resumes from the part file. On the next start, a row that failed for a network reason is queued again
   once; a row the server refused (404, 403) stays Failed until the user retries it.
-- Startup: about 170 ms to the first frame on a warm start, measured with `NERDLOAD_TIMING=1` on a release build. Almost all of
+- Startup: about 170 ms to the first frame on a warm start, measured with `NERDOWN_TIMING=1` on a release build. Almost all of
   it is inside the window toolkit and macOS before our code runs (wgpu and the glow renderer measured the same warm; glow kept
   for its simpler start). Nothing slow runs before the first frame: no clipboard read, no network, a small json load.
   Accessibility and system fonts stay on (VoiceOver, and non-Latin file names).
 - Chrome hand-off: a Chrome extension (fixed id, see extension/manifest.json) watches downloads. For a web link it asks the
-  helper `nerdload-host` through native messaging; only after the helper says ok does it cancel Chrome's own download. If the
+  helper `nerdown-host` through native messaging; only after the helper says ok does it cancel Chrome's own download. If the
   app or helper is missing, Chrome downloads the file itself. The extension forwards the link, referrer, cookies for that
   link and the user agent, so downloads behind a login work. blob:, data:, file: links and downloads started by another
   extension are left to Chrome. A download started by a POST cannot be repeated by the app and will show as Failed.
@@ -284,9 +284,9 @@ Decisions:
   starts the app through macOS `open` (not as a child, so it outlives Chrome's helper). The app holds the lock from its first
   line and reads the inbox at start and four times a second. A second copy of the app exits at once.
 - Cookies are kept only while the download is unfinished and are dropped when it is Done.
-- Install: `scripts/install.sh` builds and installs ~/Applications/nerdload.app and writes the Chrome helper manifest. Once,
+- Install: `scripts/install.sh` builds and installs ~/Applications/Nerdown.app and writes the Chrome helper manifest. Once,
   by hand: chrome://extensions, Developer mode, Load unpacked, pick the chrome-extension folder inside the app. `--uninstall`
-  removes both. `NERDLOAD_HOME` points the app and helper at another data folder (tests).
+  removes both. `NERDOWN_HOME` points the app and helper at another data folder (tests).
 
 Not done: a toolbar toggle exists (click the extension icon to turn hand-off off) but there is no minimum file size filter;
 Firefox, Safari and other Chromium browsers are not registered (only Google Chrome).
@@ -312,7 +312,7 @@ Firefox, Safari and other Chromium browsers are not registered (only Google Chro
 The window follows docs/mockups/option-a-spec.md (sections 2 to 15, 18, 19). Where this build differs, on purpose:
 - Settings is still a modal with a Done button. The spec's own window needs a native viewport that has not been checked on
   macOS yet; the spec allows the modal as the fallback.
-- The window code lives in the library (`nerdload::app`) so tests can run it. `App::with` takes an explicit state path and an
+- The window code lives in the library (`nerdown::app`) so tests can run it. `App::with` takes an explicit state path and an
   `Env` (clipboard, open, reveal, folder picker, worker and inbox switches). `Env::test` is empty and inert, so no test reads
   the real clipboard or opens a file.
 - What a row says is in `view.rs` (pure, unit tested). Layout is in `app.rs` (`Grid`), one set of x positions per list width.
@@ -322,9 +322,9 @@ The window follows docs/mockups/option-a-spec.md (sections 2 to 15, 18, 19). Whe
 - Painted text has no accessibility node of its own, so rows, the status bar and dialogs add nodes by hand (`name_node`).
 
 ## Phase 1 slice B: menu bar and quitting (2026-12-15)
-- Native menu through `muda` (src/menu.rs): nerdload, File, View, Download, Window. No Edit menu and no key equivalents for
+- Native menu through `muda` (src/menu.rs): Nerdown, File, View, Download, Window. No Edit menu and no key equivalents for
   Space, Backspace or the arrows: a menu key equivalent is swallowed before the text field sees it.
-- Cmd+Q and the red close button ask "Quit nerdload?" when downloads are active; otherwise they quit at once. The spec's
+- Cmd+Q and the red close button ask "Quit Nerdown?" when downloads are active; otherwise they quit at once. The spec's
   "close hides the window" is not built: a hidden window cannot be reopened from the Dock until an objc2 reopen hook is
   proven, which is worse than quit-and-resume.
 - Checked in an isolated bundle: menu titles appear, Quit asks, Quit saves the list and exits.
@@ -376,3 +376,12 @@ Found by a read-only audit and fixed: the single Redownload button uses the same
 ## Alignment pass, leftovers (December 15 2026)
 
 A lone button on a row (Redownload, Open on an offline drive) lays out exactly like every other primary button: same column, width and height as Pause and Resume (owner call, after centring it was tried and rejected). Narrow-row icons (x, arrow) and the clear-filter x are drawn lines, and the x sits inside the field. Dialog titles are followed by a 16 pt gap and button rows by 20 pt in every dialog; push buttons are at least 80 wide (interact_size.x); "Saving to:" and its link are 4 apart.
+
+## Renamed to Nerdown (2026-12-15)
+
+The app was called nerdload. The owner chose Nerdown (nerd + download, like Nerdative) so it matches the other Nerd apps.
+Display text says "Nerdown"; ids, paths and the crate use lowercase `nerdown`. Bundle id `dev.nerdown.app`, Chrome helper
+`dev.nerdown.host` (the extension id is unchanged because its manifest carries a fixed key), env vars `NERDOWN_*`, data folder
+`~/Library/Application Support/nerdown`. On first start the old `nerdload` data folder is moved over if the new one is absent
+(`store::migrate_old_name`), and `scripts/install.sh` removes the old bundle and old helper manifest. macOS treats the new
+bundle id as a new app, so notification permission is asked again and a Dock pin must be re-added.

@@ -1,4 +1,4 @@
-# nerdload Option A "Quiet list", version 3: build spec for egui
+# Nerdown Option A "Quiet list", version 3: build spec for egui
 
 Mockup: `docs/mockups/option-a.html` (screens with phase labels, Dark or Light, 900 x 560 or 640 x 400; the hash `#main,dark,640`
 opens a view directly). Earlier versions: `option-a-v1.html`, `option-a-v2.html`.
@@ -29,7 +29,7 @@ All sizes are egui points. Button labels use title case (macOS style), body text
 | Part | Size |
 |---|---|
 | Window | default 900 x 560, minimum 640 x 400 points times the egui zoom factor (set the viewport minimum again when zoom changes, so the layout never goes below its 640 stage; this keeps design.md's "no clipping at 150 percent") |
-| Title bar | merged into the toolbar: `ViewportBuilder::with_fullsize_content_view(true)`, `with_title_shown(false)`, `with_titlebar_shown(false)` (egui-winit turns that into winit's transparent title bar). The traffic lights then sit in the top 28 points; to centre them in the 52 point bar, attach an empty NSToolbar with the unified style through objc2 (eframe and winit have no setting for the button position). The window title "nerdload" stays set for the Window menu and VoiceOver. Saves 28 points. |
+| Title bar | merged into the toolbar: `ViewportBuilder::with_fullsize_content_view(true)`, `with_title_shown(false)`, `with_titlebar_shown(false)` (egui-winit turns that into winit's transparent title bar). The traffic lights then sit in the top 28 points; to centre them in the 52 point bar, attach an empty NSToolbar with the unified style through objc2 (eframe and winit have no setting for the button position). The window title "Nerdown" stays set for the Window menu and VoiceOver. Saves 28 points. |
 | Toolbar | 52 tall, 20 side padding, the first control starts at x = 78 (room for the traffic lights). Empty toolbar space drags the window (`ViewportCommand::StartDrag` on drag start). 1 px `hair` line below. |
 | List | fills the rest. `ScrollArea::vertical().show_rows(ui, 76.0, rows, ...)`: every row is exactly 76 (75 plus a 1 px hairline), so 500 and more rows stay cheap. Floating scroll bar 6 wide, 5 from the right edge. |
 | Status bar | 34 tall, 20 side padding, 1 px `hair` line above. Every item has a hit height of 28. |
@@ -43,21 +43,21 @@ repaint only on input and engine events.
 Built with NSMenu (for example the `muda` crate's `init_for_nsapp`), routed to the same jobs as the buttons. Shortcut glyphs are
 shown by macOS.
 
-- **nerdload**: About nerdload; Settings… ⌘,; separator; Hide nerdload ⌘H; Hide Others ⌥⌘H; Show All; separator; Quit nerdload ⌘Q.
+- **Nerdown**: About Nerdown; Settings… ⌘,; separator; Hide Nerdown ⌘H; Hide Others ⌥⌘H; Show All; separator; Quit Nerdown ⌘Q.
 - **File**: Add Downloads… ⌘N; separator; Close Window ⌘W.
 - **Edit**: Cut ⌘X, Copy ⌘C, Paste ⌘V, Select All ⌘A (needed so text fields get the standard commands).
 - **View**: Filter ⌘F.
 - **Download** (acts on the selected row; items that do not apply are disabled): Pause or Resume (title follows the row) Space;
   Show in Finder ⇧⌘R; separator; Pause All ⇧⌘P; Resume All ⇧⌘U.
-- **Window**: Minimize ⌘M, Zoom, nerdload (brings the main window back).
-- **Help**: nerdload Help (opens the project page).
+- **Window**: Minimize ⌘M, Zoom, Nerdown (brings the main window back).
+- **Help**: Nerdown Help (opens the project page).
 
 ## 4. Window life cycle
 
 - ⌘W or the red button closes the window; downloads continue and the app stays in the Dock. (eframe: on close request send
   `ViewportCommand::CancelClose` and `ViewportCommand::Visible(false)`.)
 - Clicking the Dock icon reopens the window (needs `applicationShouldHandleReopen` through objc2, winit does not expose it).
-- ⌘Q with active downloads asks first: modal "Quit nerdload?", "{n} downloads will pause and resume next time." (n = Downloading, Retrying and Queued rows; "1 download will pause…" for one), buttons "Quit"
+- ⌘Q with active downloads asks first: modal "Quit Nerdown?", "{n} downloads will pause and resume next time." (n = Downloading, Retrying and Queued rows; "1 download will pause…" for one), buttons "Quit"
   and "Keep Downloading" (default, Esc). With nothing active it quits at once. Quit saves the list; active rows become Queued.
 - Clicking the body of a finish notification brings the window forward and selects that row. The notification's "Show" button is
   Show in Finder.
@@ -220,7 +220,7 @@ nothing to act on. On the empty list the filter field and the global buttons are
 
 Status bar: left the counts, "4 downloading, 1 retrying, 1 queued, 2 paused, 1 failed" (zeros left out; "12 finished" when nothing is
 active; while filtering it starts "3 of 12 shown · "). Right, with 1 x 16 separators: the keep-awake item (P2, only while it is holding
-the Mac awake: sun glyph and "Keeping Mac awake", tooltip "nerdload is keeping your Mac awake while it downloads. Turn this off in
+the Mac awake: sun glyph and "Keeping Mac awake", tooltip "Nerdown is keeping your Mac awake while it downloads. Turn this off in
 Settings."), "Limited to 5 MB/s" (P3, only while the limit is on; accent text, hover fill, opens Settings), then the total speed
 (digits in monospace, `text`). The counts update as soon as a download finishes. Empty list: blank.
 
@@ -279,7 +279,7 @@ label column 190, 16 gap:
 
 New Link: a small modal anchored to the failed row (right edge on the row's "…" right edge, 6 below the New Link button, moved up to
 stay inside the window), 440 wide (420 at 640), padding 14 x 16, 10 gaps: "Paste a new link to continue from 62%", the link field
-(focused, filled from the clipboard if it holds exactly one link), "The new link must give the same file (1.1 GB). nerdload checks the
+(focused, filled from the clipboard if it holds exactly one link), "The new link must give the same file (1.1 GB). Nerdown checks the
 size first.", buttons "Close" and "Continue". The row keeps its fixed height (no inline panel), so `show_rows` stays valid.
 
 Verify Checksum: modal 480 wide, from the row menu of a Done row. "Firefox 133.0.dmg, 132.4 MB", a wrapping monospace field
@@ -299,7 +299,7 @@ the match in names: `accentSoft` tint only, no outline.
 
 - Notification (UNUserNotificationCenter): title "Download finished", body "ubuntu-24.04.iso, 5.8 GB", action "Show" (Show in Finder).
   Clicking the body: section 4.
-- Dock: the monogram icon unchanged; the badge (NSDockTile) is the number of active downloads, none when zero. nerdload draws no
+- Dock: the monogram icon unchanged; the badge (NSDockTile) is the number of active downloads, none when zero. Nerdown draws no
   progress into the icon.
 
 ## 17. RTL names
@@ -384,7 +384,7 @@ Controls for egui_kittest (role, accessible name):
 | Cancel confirm | Dialog | Cancel this download? |
 | Delete partial file | Button | Delete Partial File |
 | Keep | Button | Keep Downloading / Keep |
-| Quit confirm | Dialog | Quit nerdload? |
+| Quit confirm | Dialog | Quit Nerdown? |
 | Quit / Keep downloading | Button | Quit / Keep Downloading |
 | Settings window | Dialog | Settings |
 | Choose folder | Button | Choose… |

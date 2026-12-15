@@ -1,8 +1,8 @@
-// Sends Chrome downloads to the nerdload app. The app is started if it is closed.
+// Sends Chrome downloads to the Nerdown app. The app is started if it is closed.
 // Chrome's own download is cancelled only after the app has accepted the link,
-// so if nerdload is missing or refuses, Chrome simply downloads the file itself.
+// so if Nerdown is missing or refuses, Chrome simply downloads the file itself.
 
-const HOST = "dev.nerdload.host";
+const HOST = "dev.nerdown.host";
 
 async function enabled() {
   const { on } = await chrome.storage.local.get("on");
@@ -55,12 +55,12 @@ chrome.action.onClicked.addListener(async () => {
 });
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({ id: "nerdload-link", title: "Download with nerdload", contexts: ["link"] });
+  chrome.contextMenus.create({ id: "nerdown-link", title: "Download with Nerdown", contexts: ["link"] });
   badge();
 });
 chrome.runtime.onStartup.addListener(badge);
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId !== "nerdload-link" || !info.linkUrl) return;
+  if (info.menuItemId !== "nerdown-link" || !info.linkUrl) return;
   await sendToApp(info.linkUrl, tab && tab.url, await cookieHeader(info.linkUrl));
 });

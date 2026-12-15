@@ -1,9 +1,9 @@
 //! Chrome native messaging helper. Chrome starts it, sends one JSON message per
 //! download (4 byte little-endian length, then JSON) and reads one reply the same way.
-//! It queues the job in the inbox and starts nerdload if it is not running.
+//! It queues the job in the inbox and starts Nerdown if it is not running.
 //! It never opens a window and never touches the network, so it answers in milliseconds.
 
-use nerdload::inbox::{self, Job};
+use nerdown::inbox::{self, Job};
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -33,10 +33,10 @@ fn reply(w: &mut impl Write, ok: bool, error: &str) -> io::Result<()> {
     w.flush()
 }
 
-/// Where the app lives: `NERDLOAD_APP` if set, else the bundle this helper sits in,
-/// else the `nerdload` program next to it.
+/// Where the app lives: `NERDOWN_APP` if set, else the bundle this helper sits in,
+/// else the `nerdown` program next to it.
 fn app_target() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("NERDLOAD_APP") {
+    if let Some(p) = std::env::var_os("NERDOWN_APP") {
         return Some(PathBuf::from(p));
     }
     let exe = std::env::current_exe().ok()?;
@@ -44,7 +44,7 @@ fn app_target() -> Option<PathBuf> {
     if macos.ends_with("Contents/MacOS") {
         return macos.parent()?.parent().map(PathBuf::from);
     }
-    Some(macos.join("nerdload"))
+    Some(macos.join("nerdown"))
 }
 
 fn start_app() {

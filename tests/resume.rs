@@ -1,4 +1,4 @@
-use nerdload::engine::{Item, State, run, run_with};
+use nerdown::engine::{Item, State, run, run_with};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::atomic::AtomicBool;
@@ -43,7 +43,7 @@ fn serve(ranges: bool) -> u16 {
 }
 
 fn tmpdir(name: &str) -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("nerdload-test-{name}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("nerdown-test-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d
@@ -245,7 +245,7 @@ fn finished_file_is_quarantined_and_remembers_where_it_came_from() {
     run(it.clone(), Arc::new(AtomicBool::new(false)));
     let f = dir.join("f.bin");
     let q = xattr::get(&f, "com.apple.quarantine").unwrap().expect("quarantine flag");
-    assert!(String::from_utf8_lossy(&q).starts_with("0083;") && String::from_utf8_lossy(&q).contains("nerdload"));
+    assert!(String::from_utf8_lossy(&q).starts_with("0083;") && String::from_utf8_lossy(&q).contains("Nerdown"));
     let from = xattr::get(&f, "com.apple.metadata:kMDItemWhereFroms").unwrap().expect("where from");
     let urls: Vec<String> = plist::from_bytes(&from).unwrap();
     assert!(urls[0].starts_with("http://127.0.0.1:") && urls[0].ends_with("/f.bin"));
@@ -385,7 +385,7 @@ fn the_speed_limit_slows_every_connection_together() {
     let dir = tmpdir("limit");
     let (port, _) = range_server(0);
     let it = multi_item(port, &dir, 4);
-    let lim = Arc::new(nerdload::engine::Limiter::default());
+    let lim = Arc::new(nerdown::engine::Limiter::default());
     lim.set(2_000_000); // 3 MB at 2 MB/s: about 1.5 s, not instant
     it.lock().unwrap().limiter = Some(lim);
     let t = std::time::Instant::now();
@@ -407,7 +407,7 @@ fn a_file_that_changes_under_a_multi_download_starts_over_instead_of_mixing_byte
         // answers 206 only when it likes) is not the issue; a wrong-size part file resets the pieces.
         let mut g = it.lock().unwrap();
         g.total = Some(3_000_000);
-        g.segments = vec![nerdload::engine::Seg { start: 0, end: 3_000_000, pos: 1_500_000 }];
+        g.segments = vec![nerdown::engine::Seg { start: 0, end: 3_000_000, pos: 1_500_000 }];
     }
     std::fs::write(dir.join("f.bin.1.part"), b"short").unwrap();
     run(it.clone(), Arc::new(AtomicBool::new(false)));

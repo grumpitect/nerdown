@@ -53,11 +53,24 @@ pub struct Saved {
     pub next_id: u64,
 }
 
-/// The app data folder. `NERDLOAD_HOME` overrides it (tests, and a second profile).
+/// The app data folder. `NERDOWN_HOME` overrides it (tests, and a second profile).
 pub fn data_dir() -> PathBuf {
-    match std::env::var_os("NERDLOAD_HOME") {
+    match std::env::var_os("NERDOWN_HOME") {
         Some(p) => PathBuf::from(p),
-        None => dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("nerdload"),
+        None => {
+            let base = dirs::data_dir().unwrap_or_else(|| PathBuf::from("."));
+            migrate_old_name(&base);
+            base.join("nerdown")
+        }
+    }
+}
+
+/// The app used to be called nerdload. If its data folder is there and the new one is not,
+/// move it over so the list, settings and partial downloads carry on. Never overwrites.
+pub fn migrate_old_name(base: &Path) {
+    let (old, new) = (base.join("nerdload"), base.join("nerdown"));
+    if old.is_dir() && !new.exists() {
+        let _ = std::fs::rename(&old, &new);
     }
 }
 
@@ -115,8 +128,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_old_data_folder_moves_to_the_new_name_once() {
+        let base = std::env::temp_dir().join(format!("nerdown-migrate-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("nerdload")).unwrap();
+        std::fs::write(base.join("nerdload/state.json"), "old").unwrap();
+        migrate_old_name(&base);
+        assert_eq!(std::fs::read_to_string(base.join("nerdown/state.json")).unwrap(), "old");
+        assert!(!base.join("nerdload").exists());
+        // A second old folder never overwrites a folder that already exists under the new name.
+        std::fs::create_dir_all(base.join("nerdload")).unwrap();
+        migrate_old_name(&base);
+        assert!(base.join("nerdload").exists() && base.join("nerdown/state.json").exists());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn round_trip_and_restart_states() {
-        let dir = std::env::temp_dir().join(format!("nerdload-store-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("nerdown-store-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let path = dir.join("state.json");
         let u = url::Url::parse("https://a.com/f.zip").unwrap();

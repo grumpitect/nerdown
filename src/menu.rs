@@ -47,7 +47,7 @@ pub fn install(on_event: impl Fn() + Send + Sync + 'static) -> Option<MenuBar> {
     };
     let sep = PredefinedMenuItem::separator;
     let settings = item("settings", "Settings…", Some("cmd+,"));
-    let quit = item("quit", "Quit nerdload", Some("cmd+q"));
+    let quit = item("quit", "Quit Nerdown", Some("cmd+q"));
     let add = item("add", "Add Downloads…", Some("cmd+n"));
     let filter = item("filter", "Filter", Some("cmd+f"));
     let reveal = item("reveal", "Show in Finder", Some("shift+cmd+r"));
@@ -57,7 +57,7 @@ pub fn install(on_event: impl Fn() + Send + Sync + 'static) -> Option<MenuBar> {
 
     let menu = Menu::new();
     let app = Submenu::with_items(
-        "nerdload",
+        "Nerdown",
         true,
         &[
             &PredefinedMenuItem::about(None, None),

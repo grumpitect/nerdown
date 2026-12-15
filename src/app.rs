@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 
-/// Remember when the process began, so `NERDLOAD_TIMING=1` can print time to first frame.
+/// Remember when the process began, so `NERDOWN_TIMING=1` can print time to first frame.
 pub fn mark_start() {
     let _ = START.set(Instant::now());
 }
@@ -316,7 +316,7 @@ fn dark_of(ui: &egui::Ui) -> bool {
 impl App {
     /// The real app: state from disk, real clipboard and Finder.
     pub fn new(ctx: &egui::Context) -> Self {
-        if std::env::var_os("NERDLOAD_TIMING").is_some() {
+        if std::env::var_os("NERDOWN_TIMING").is_some() {
             eprintln!("app new at {} ms", START.get().map_or(0, |t| t.elapsed().as_millis()));
         }
         let state_path = store::default_path();
@@ -1957,8 +1957,8 @@ impl App {
         let modal = egui::Modal::new(egui::Id::new("quit")).frame(dialog_frame(ctx)).show(ctx, |ui| {
             ui.set_width(440.0);
             ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
-            dialog_node(ctx, ui, "Quit nerdload?");
-            ui.label(RichText::new("Quit nerdload?").size(15.0).color(t.text));
+            dialog_node(ctx, ui, "Quit Nerdown?");
+            ui.label(RichText::new("Quit Nerdown?").size(15.0).color(t.text));
             ui.add_space(4.0);
             ui.label(if n == 1 { "1 download will pause and resume next time.".to_string() } else { format!("{n} downloads will pause and resume next time.") });
             ui.add_space(8.0);
@@ -1994,7 +1994,7 @@ impl App {
     /// One frame of the whole window. Public so tests can drive it.
     pub fn ui_frame(&mut self, root: &mut egui::Ui) {
         let ctx = &root.ctx().clone();
-        if std::env::var_os("NERDLOAD_TIMING").is_some() {
+        if std::env::var_os("NERDOWN_TIMING").is_some() {
             static FIRST: std::sync::Once = std::sync::Once::new();
             FIRST.call_once(|| {
                 if let Some(t) = START.get() {
@@ -2093,7 +2093,7 @@ impl App {
             ui.painter().galley(ar.min, g, t.weak);
             let aresp = ui.interact(ar, egui::Id::new("status_awake"), Sense::hover());
             name_node(&ui.ctx().clone(), &aresp, egui::accesskit::Role::Label, "Keeping Mac awake");
-            aresp.on_hover_text("nerdload is keeping your Mac awake while it downloads. Turn this off in Settings.");
+            aresp.on_hover_text("Nerdown is keeping your Mac awake while it downloads. Turn this off in Settings.");
         }
     }
 

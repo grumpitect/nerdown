@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>nerdload mockup, Option A: Quiet list (v2, superseded)</title>
+<title>Nerdown mockup, Option A: Quiet list (v2, superseded)</title>
 <meta name="claude:search" content="Interactive mockup of a download manager window, option A version 2, a roomy list on a strict column grid with always visible row actions. Switch between screens, dark or light, and 900 or 640 wide.">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -337,7 +337,7 @@ function rowHTML(it, o) {
   const panel = o.expand === it.id ? `<div class="panel"><div class="box">
       <div class="small">Paste a fresh link to continue from 62%</div>
       <div class="drow"><div class="field mono focus grow">https://download.example.de/asia/iran-latest.osm.pbf?token=c41e</div><button class="btn">Cancel</button><button class="btn primary">Continue</button></div>
-      <div class="small weak">The new link must give the same file (1.1 GB). nerdload checks the size before it continues.</div></div></div>` : '';
+      <div class="small weak">The new link must give the same file (1.1 GB). Nerdown checks the size before it continues.</div></div></div>` : '';
   return `<div class="row ${sel ? 'sel' : ''} ${o.ctx === it.id ? 'ctx' : ''}" data-id="${it.id}">
     <div class="c-st ${TONE[it.state]}" data-slot="status"><span class="dot ${RING[it.state] ? 'ring' : ''}"></span><span class="stl">${LABEL[it.state]}</span></div>
     <div class="c-nm" data-slot="name"><div class="nmline"><bdi class="nm" data-full="${esc(it.name)}" title="${esc(it.name)}">${esc(it.name)}</bdi>${tagHTML(it.name)}${connChip(it)}</div>
@@ -374,7 +374,7 @@ function statusBar(items, filtered) {
   const c = counts(ITEMS);
   const total = S.limit === 'off' ? '10.5 MB/s' : '5.0 MB/s';
   return `<div class="sb"><span>${filtered ? `${items.length} of ${ITEMS.length} shown · ` : ''}<span class="w-only">${c.wide}</span><span class="n-only">${c.short}</span></span><span class="sp"></span>
-    <span class="awake" title="nerdload keeps your Mac awake while something is downloading">${G('sun')}<span class="w-only">Keeping Mac awake</span></span><span class="vsep"></span>
+    <span class="awake" title="Nerdown keeps your Mac awake while something is downloading">${G('sun')}<span class="w-only">Keeping Mac awake</span></span><span class="vsep"></span>
     <span class="limit" title="Global speed limit"><span>Limit</span><span class="segc" role="group"><button data-limit="off" class="${S.limit === 'off' ? 'on' : ''}">Off</button><button data-limit="5" class="${S.limit === '5' ? 'on' : ''}">5 MB/s</button></span></span>
     <span class="vsep"></span><span class="strong">${total}</span></div>`;
 }
@@ -410,7 +410,7 @@ function settingsDialog() {
   <div class="frow"><label>Speed limit, all downloads</label><div class="fval"><span class="segc big"><button>Off</button><button class="on">Limit to</button></span><span class="numfield mono">5</span><span class="weak">MB/s</span></div></div>
   <div class="checks">
     <div class="ck on"><b>${G('check', 12)}</b>Read links from the clipboard when adding downloads</div>
-    <div class="ck on"><b>${G('check', 12)}</b>Resume unfinished downloads when nerdload starts</div>
+    <div class="ck on"><b>${G('check', 12)}</b>Resume unfinished downloads when Nerdown starts</div>
     <div class="ck on"><b>${G('check', 12)}</b>Notify me when a download finishes</div>
     <div class="ck on"><b>${G('check', 12)}</b>Keep the Mac awake while downloading</div>
   </div>
@@ -448,13 +448,13 @@ function emptyBlock() {
   return `<div class="empty"><h2>No downloads yet</h2><p>Copy a link, then press Cmd+N.</p><p class="small">Links on the clipboard are filled in for you.</p><button class="btn primary">${G('plus')}Add downloads</button></div>`;
 }
 function notifyHTML() {
-  return `<div class="notif fade"><div class="nicon">${iconSVG(40, null)}</div><div class="ntext"><div class="nhead"><span class="napp">nerdload</span><span class="weak">now</span></div>
+  return `<div class="notif fade"><div class="nicon">${iconSVG(40, null)}</div><div class="ntext"><div class="nhead"><span class="napp">Nerdown</span><span class="weak">now</span></div>
   <div class="ntitle">Download finished: ubuntu-24.04.iso</div><div class="nbody">5.8 GB in Downloads</div></div><button class="btn">Show</button></div>`;
 }
 function dockHTML() {
   const other = ['#8E8E93', '#6E6E73', '#AEAEB2', '#636366'].map(c => `<div class="dapp"><svg viewBox="0 0 1024 1024" width="52" height="52"><rect x="100" y="100" width="824" height="824" rx="185" fill="${c}"/></svg></div>`).join('');
   return `<div class="dockwrap"><div class="wall"><div class="dock">${other}<div class="dsep"></div>
-    <div class="dapp" title="nerdload">${iconSVG(52, .51)}<span class="dbadge">3</span><span class="ddot"></span></div></div>
+    <div class="dapp" title="Nerdown">${iconSVG(52, .51)}<span class="dbadge">3</span><span class="ddot"></span></div></div>
     <div class="tiles"><div>${iconSVG(64, null)}Idle</div><div>${iconSVG(64, .51)}Downloading, 51%</div></div></div>
   <div class="dcap">Dock tile: badge = active downloads (3). While downloading, the amber underline of the "n" widens into the overall progress bar (51%). Idle, it is the brand underline. Drawn with NSDockTile, not egui.</div></div>`;
 }
@@ -520,7 +520,7 @@ function placeMenu() {
   p.style.top = pt + 'px'; p.style.left = Math.max(8, left - p.offsetWidth - 4) + 'px';
 }
 function frame(inner) {
-  return `<div class="win ${S.size === '640' ? 'n' : ''}"><div class="titlebar"><span class="tl r"></span><span class="tl y"></span><span class="tl g"></span><div class="wtitle">nerdload</div></div><div class="wbody">${inner}</div></div>`;
+  return `<div class="win ${S.size === '640' ? 'n' : ''}"><div class="titlebar"><span class="tl r"></span><span class="tl y"></span><span class="tl g"></span><div class="wtitle">Nerdown</div></div><div class="wbody">${inner}</div></div>`;
 }
 function render() {
   document.body.className = S.theme;

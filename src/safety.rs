@@ -8,7 +8,7 @@ pub fn mark_downloaded(path: &Path, url: &str, referrer: Option<&str>) {
     #[cfg(target_os = "macos")]
     {
         let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let q = format!("0083;{secs:x};nerdload;");
+        let q = format!("0083;{secs:x};Nerdown;");
         let _ = xattr::set(path, "com.apple.quarantine", q.as_bytes());
         let mut froms = vec![url.to_string()];
         if let Some(r) = referrer.filter(|r| !r.is_empty()) {

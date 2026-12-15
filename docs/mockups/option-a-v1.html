@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>nerdload mockup, Option A: Quiet list (v1, superseded)</title>
+<title>Nerdown mockup, Option A: Quiet list (v1, superseded)</title>
 <meta name="claude:search" content="Interactive mockup of a download manager window, option A, a quiet airy list with thin progress lines. Switch between screens such as the main list, dialogs, menus and notifications, in dark or light.">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -200,7 +200,7 @@ body.light{--page:#E7E7EB;--pagetext:#1C1C1F;--pageweak:#4F4F58;--pagecard:#FFFF
 <div class="box"><p><b>Motion:</b> none, except a 120 ms fade when a dialog, menu or popover opens. Progress bars jump to new values (no easing), so redraws stay cheap.</p><p><b>Dock and notification</b> are macOS, not egui: NSDockTile (badge, custom content view for the bar) and UNUserNotificationCenter, through objc2. Icon: Tray.</p></div></aside></div>
 </div>
 <script>
-/* nerdload mockup shared helpers (inlined into each option file) */
+/* Nerdown mockup shared helpers (inlined into each option file) */
 const SCREENS = [
   ['main', 'Main list'], ['add', 'Add dialog'], ['settings', 'Settings'], ['context', 'Context menu open'],
   ['filter', 'Filter active'], ['expired', 'Expired link and Verify'], ['notify', 'Notification and Dock'],
@@ -329,7 +329,7 @@ function limitCtl() {
   return `<span class="limit" title="Global speed limit"><span class="lbl">Limit:</span><span class="segc" role="group">` +
     `<button data-limit="off" class="${S.limit === 'off' ? 'on' : ''}">Off</button><button data-limit="5" class="${S.limit === '5' ? 'on' : ''}">5 MB/s</button></span></span>`;
 }
-function awakeHTML() { return `<span class="awake" title="nerdload keeps your Mac awake while something is downloading">${G('sun', 'gi')}Keeping Mac awake</span>`; }
+function awakeHTML() { return `<span class="awake" title="Nerdown keeps your Mac awake while something is downloading">${G('sun', 'gi')}Keeping Mac awake</span>`; }
 
 /* Shared dialog bodies. Options wrap them in their own containers and skins. */
 function addDialog() {
@@ -348,7 +348,7 @@ function settingsDialog() {
   <div class="frow"><label>Speed limit (all downloads)</label><div class="fval"><span class="segc"><button>Off</button><button class="on">Limit to</button></span><span class="numfield mono">5</span><span class="weak">MB/s</span></div></div>
   <div class="checks">
     <div class="ck on"><b>${G('check')}</b>Read links from the clipboard when adding downloads</div>
-    <div class="ck on"><b>${G('check')}</b>Resume unfinished downloads when nerdload starts</div>
+    <div class="ck on"><b>${G('check')}</b>Resume unfinished downloads when Nerdown starts</div>
     <div class="ck on"><b>${G('check')}</b>Notify me when a download finishes</div>
     <div class="ck on"><b>${G('check')}</b>Keep the Mac awake while downloading</div>
   </div>
@@ -371,7 +371,7 @@ function verifyDialog() {
 function expiredField() {
   return `<div class="newlink"><div class="small">Paste a fresh link to continue from 62%</div>
   <div class="drow"><div class="field mono focus grow">https://download.example.de/asia/iran-latest.osm.pbf?token=c41e</div><button class="btn">Cancel</button><button class="btn primary">Continue</button></div>
-  <div class="small weak">The new link must give the same file (1.1 GB). nerdload checks the size before it continues.</div></div>`;
+  <div class="small weak">The new link must give the same file (1.1 GB). Nerdown checks the size before it continues.</div></div>`;
 }
 function ctxMenu(it) {
   const run = it.state === 'downloading';
@@ -394,7 +394,7 @@ function emptyBlock() {
 
 /* macOS notification and Dock. Drawn by the system, not egui: UNUserNotificationCenter and NSDockTile. */
 function notifyHTML(iconSvg) {
-  return `<div class="notif fade"><div class="nicon">${iconSvg}</div><div class="ntext"><div class="nhead"><span class="napp">nerdload</span><span class="weak small">now</span></div>
+  return `<div class="notif fade"><div class="nicon">${iconSvg}</div><div class="ntext"><div class="nhead"><span class="napp">Nerdown</span><span class="weak small">now</span></div>
   <div class="ntitle">Download finished: ubuntu-24.04.iso</div><div class="nbody weak">5.8 GB in Downloads</div></div><button class="btn nbtn">Show</button></div>`;
 }
 function dockHTML(iconSvg, kind, active, pct) {
@@ -403,12 +403,12 @@ function dockHTML(iconSvg, kind, active, pct) {
     ? `<svg class="dring" viewBox="0 0 40 40" width="24" height="24"><circle cx="20" cy="20" r="16" fill="#1C1C1E" stroke="#3A3A3F" stroke-width="6"/><circle cx="20" cy="20" r="16" fill="none" stroke="#5AA9FF" stroke-width="6" stroke-dasharray="${(pct / 100 * 100.5).toFixed(1)} 100.5" transform="rotate(-90 20 20)"/></svg>`
     : `<div class="dbar"><i style="width:${pct}%"></i></div>`;
   return `<div class="dockwrap"><div class="wall"><div class="dock">${other}<div class="dsep"></div>
-    <div class="dapp me" title="nerdload">${iconSvg.replace('<svg ', '<svg width="52" height="52" ')}<span class="dbadge">${active}</span>${prog}<span class="ddot"></span></div>
+    <div class="dapp me" title="Nerdown">${iconSvg.replace('<svg ', '<svg width="52" height="52" ')}<span class="dbadge">${active}</span>${prog}<span class="ddot"></span></div>
   </div></div><div class="small pageweak dcap">Dock tile: badge = active downloads (${active}), ${kind === 'ring' ? 'ring' : 'bar'} = overall progress (${pct}%). Drawn with NSDockTile, not egui.</div></div>`;
 }
 
 function frame(body) {
-  return `<div class="win"><div class="titlebar"><span class="tl r"></span><span class="tl y"></span><span class="tl g"></span><div class="wtitle">nerdload</div></div><div class="wbody">${body}</div></div>`;
+  return `<div class="win"><div class="titlebar"><span class="tl r"></span><span class="tl y"></span><span class="tl g"></span><div class="wtitle">Nerdown</div></div><div class="wbody">${body}</div></div>`;
 }
 function render() {
   document.body.className = S.theme;

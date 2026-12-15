@@ -218,7 +218,7 @@ fn client(stall: Duration) -> Result<Client, String> {
     Client::builder()
         .connect_timeout(Duration::from_secs(20))
         .timeout(stall)
-        .user_agent(concat!("nerdload/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("nerdown/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| e.to_string())
 }

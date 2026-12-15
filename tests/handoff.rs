@@ -1,6 +1,6 @@
 //! The Chrome helper end to end: native messages in, inbox files out, app started when closed.
 
-use nerdload::inbox;
+use nerdown::inbox;
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -13,9 +13,9 @@ fn frame(json: &str) -> Vec<u8> {
 
 /// Send messages to a fresh helper process, return its replies as text.
 fn talk(home: &std::path::Path, app: &std::path::Path, messages: &[&str]) -> Vec<String> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_nerdload-host"))
-        .env("NERDLOAD_HOME", home)
-        .env("NERDLOAD_APP", app)
+    let mut child = Command::new(env!("CARGO_BIN_EXE_nerdown-host"))
+        .env("NERDOWN_HOME", home)
+        .env("NERDOWN_APP", app)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -40,11 +40,11 @@ fn talk(home: &std::path::Path, app: &std::path::Path, messages: &[&str]) -> Vec
 
 #[test]
 fn helper_queues_jobs_and_starts_the_closed_app() {
-    let home = std::env::temp_dir().join(format!("nerdload-handoff-{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!("nerdown-handoff-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
-    // The helper and this test share one data folder through NERDLOAD_HOME.
-    unsafe { std::env::set_var("NERDLOAD_HOME", &home) };
+    // The helper and this test share one data folder through NERDOWN_HOME.
+    unsafe { std::env::set_var("NERDOWN_HOME", &home) };
 
     // A stand-in "app" that only leaves a marker, so we can see it was started.
     let marker = home.join("started");
