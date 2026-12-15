@@ -506,7 +506,7 @@ fn a_finished_row_whose_file_was_deleted_says_missing_and_can_be_downloaded_agai
     h.get_by_label_contains("gone.iso, Missing, The file is no longer in");
     h.get_by_label("Open here.iso");
     assert!(h.query_by_label("Open gone.iso").is_none(), "nothing to open");
-    h.get_by_label("Remove gone.iso");
+    assert!(h.query_by_label("Remove gone.iso").is_none(), "one button on the row, Remove is in the menu");
     // The menu does not offer what cannot work.
     h.get_by_label("More actions for gone.iso").click();
     h.run();
@@ -602,4 +602,86 @@ fn return_in_the_cancel_dialog_keeps_the_download_never_deletes_it() {
     assert!(h.query_by_label("Delete Partial File").is_none());
     assert_eq!(h.state().items().len(), 1, "still there");
     cleanup("returnkeeps");
+}
+
+fn probe_with(p: Arc<Mutex<nerdload::app::Probe>>) -> Box<dyn Fn(&std::path::Path) -> nerdload::app::Probe + Send + Sync> {
+    Box::new(move |_| p.lock().unwrap().clone())
+}
+
+#[test]
+fn each_way_a_file_can_be_gone_is_named_and_offers_the_right_action() {
+    use nerdload::app::Probe;
+    let probe = Arc::new(Mutex::new(Probe::NoFolder));
+    let mut env = Env::test();
+    env.probe = probe_with(probe.clone());
+    let mut a = item(1, "a.iso", State::Done);
+    a.dir = PathBuf::from("/tmp/nerdload-missing-folder");
+    let mut h = harness("variants", 900.0, 560.0, vec![a], env);
+    h.run();
+    h.get_by_label_contains("a.iso, Missing, The folder");
+    h.get_by_label("Redownload a.iso");
+    *probe.lock().unwrap() = Probe::Offline("Backup".into());
+    std::thread::sleep(std::time::Duration::from_millis(2100));
+    h.run();
+    h.get_by_label_contains("a.iso, Offline, On \"Backup\"");
+    assert!(h.query_by_label("Redownload a.iso").is_none(), "an unplugged drive is not a missing file");
+    h.get_by_label("Open a.iso");
+    *probe.lock().unwrap() = Probe::Present(5, 99);
+    h.state_mut().items_mut_for_test(|it| it.file_id = Some((1, 1)));
+    std::thread::sleep(std::time::Duration::from_millis(2100));
+    h.run();
+    h.get_by_label_contains("a.iso, Missing, A different file now has this name");
+    h.get_by_label("Redownload a.iso");
+    // The file comes back: the row is a normal finished row again.
+    *probe.lock().unwrap() = Probe::Present(1, 1);
+    std::thread::sleep(std::time::Duration::from_millis(2100));
+    h.run();
+    h.get_by_label("a.iso, Done");
+    assert!(h.query_by_label("Redownload a.iso").is_none());
+    cleanup("variants");
+}
+
+#[test]
+fn the_menu_item_redownloads_one_at_once_asks_for_several_and_says_when_none() {
+    use nerdload::app::Probe;
+    use nerdload::menu::MenuAction;
+    let probe = Arc::new(Mutex::new(Probe::Present(1, 1)));
+    let mut env = Env::test();
+    env.probe = probe_with(probe.clone());
+    let mut h = harness("menuredo", 900.0, 560.0, vec![item(1, "a.iso", State::Done), item(2, "b.iso", State::Done)], env);
+    h.run();
+    nerdload::menu::push_for_test(MenuAction::RedownloadMissing);
+    h.run();
+    h.get_by_label_contains("No files are missing");
+    *probe.lock().unwrap() = Probe::NoFile;
+    std::thread::sleep(std::time::Duration::from_millis(2100));
+    h.run();
+    nerdload::menu::push_for_test(MenuAction::RedownloadMissing);
+    h.run();
+    assert!(h.query_all_by_label("Redownload 2 missing files?").count() > 0);
+    h.get_by_label("Cancel").click();
+    h.run();
+    assert!(h.state().items().iter().all(|i| i.state == State::Done), "cancel changes nothing");
+    cleanup("menuredo");
+}
+
+#[test]
+fn a_redownload_with_a_dead_link_offers_a_new_link_as_the_main_button() {
+    let mut a = item(1, "a.iso", State::Failed("server replied 403 Forbidden".into()));
+    a.again = true;
+    let mut h = harness("redo403", 900.0, 560.0, vec![a], Env::test());
+    h.run();
+    h.get_by_label("New Link… a.iso").click();
+    h.run();
+    assert!(h.query_all_by_label_contains("New link").count() > 0, "the New Link dialog opens");
+    cleanup("redo403");
+}
+
+#[test]
+fn a_file_saved_under_another_name_says_so_on_its_row() {
+    let mut a = item(1, "f (1).bin", State::Done);
+    a.renamed = true;
+    let h = harness("savedas", 900.0, 560.0, vec![a], Env::test());
+    h.get_by_label_contains("Saved as f (1).bin");
+    cleanup("savedas");
 }

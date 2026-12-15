@@ -137,6 +137,9 @@ pub struct Item {
     /// It came from the browser hand-off, so its link may need a sign-in to work again.
     #[serde(default)]
     pub handoff: bool,
+    /// The name was taken, so the file was saved under another one ("name (1).ext").
+    #[serde(default)]
+    pub renamed: bool,
     /// It is being downloaded again after its file went missing.
     #[serde(skip)]
     pub again: bool,
@@ -185,6 +188,7 @@ impl Item {
             file_id: None,
             handoff: false,
             again: false,
+            renamed: false,
             reverify: false,
             need_space: None,
             extra_free_required: 0,
@@ -634,7 +638,9 @@ fn finish(item: &Shared, part: &Path) -> Result<(), String> {
     fs::rename(part, &dest).map_err(|e| format!("cannot finalize file: {e}"))?;
     crate::safety::mark_downloaded(&dest, &it.url, it.referer.as_deref());
     if let Some(n) = dest.file_name() {
-        it.filename = n.to_string_lossy().into_owned();
+        let n = n.to_string_lossy().into_owned();
+        it.renamed = n != it.filename;
+        it.filename = n;
     }
     #[cfg(unix)]
     if let Ok(m) = fs::metadata(&dest) {

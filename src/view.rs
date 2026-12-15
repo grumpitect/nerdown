@@ -117,6 +117,7 @@ pub enum Act {
     ShowInFinder,
     Redownload,
     Remove,
+    NewLink,
 }
 
 /// Marks a hover tip, so the feature map can find every one.
@@ -138,6 +139,7 @@ impl Act {
             Act::ShowInFinder => "Show in Finder",
             Act::Redownload => "Redownload",
             Act::Remove => "Remove",
+            Act::NewLink => "New Link…",
         }
     }
 
@@ -161,6 +163,7 @@ impl Act {
             Act::ShowInFinder => tip!("Show in Finder (⇧⌘R)"),
             Act::Redownload => tip!("Download the file again"),
             Act::Remove => tip!("Remove from the list"),
+            Act::NewLink => tip!("Paste a fresh link for this file"),
         }
     }
 }
@@ -335,7 +338,8 @@ pub fn describe(it: &Item, now: Instant, narrow: bool) -> RowView {
         State::Failed(e) => {
             v.status = "Failed";
             v.dot = Dot::Fail;
-            v.primary = Act::Retry;
+            // A redownload whose link has expired cannot be retried: it needs a new link.
+            v.primary = if it.again && link_expired(e) { Act::NewLink } else { Act::Retry };
             v.secondary = Some(Act::Delete);
             v.detail = failure(e, narrow);
             v.problem = true;
@@ -354,14 +358,14 @@ pub fn describe(it: &Item, now: Instant, narrow: bool) -> RowView {
                     v.status = "Offline";
                     v.dot = Dot::WeakRing;
                     v.primary = Act::Open;
-                    v.secondary = Some(Act::Remove);
+                    v.secondary = None; // one button per row; Remove lives in the ... menu
                     v.warn = true;
                 }
                 _ => {
                     v.status = "Missing";
                     v.dot = Dot::Paused;
                     v.primary = Act::Redownload;
-                    v.secondary = Some(Act::Remove);
+                    v.secondary = None; // one button per row; Remove lives in the ... menu
                     v.warn = true;
                 }
             }
@@ -383,6 +387,7 @@ pub fn describe(it: &Item, now: Instant, narrow: bool) -> RowView {
                 Some(v) if v.starts_with("bad") => Some("Does not match the checksum".to_string()),
                 _ => None,
             };
+            let saved_as = if it.renamed && !narrow { format!(" · Saved as {}", it.filename) } else { String::new() };
             let signin = if it.handoff && !narrow { " · May need a sign-in" } else { "" };
             if it.gone != Gone::No {
                 v.detail = match &it.gone {
@@ -395,6 +400,8 @@ pub fn describe(it: &Item, now: Instant, narrow: bool) -> RowView {
                     Gone::Replaced if narrow => "File replaced.".to_string(),
                     _ => format!("A different file now has this name.{signin}"),
                 };
+            } else if !saved_as.is_empty() && verified_note.is_none() {
+                v.detail = format!("{}{saved_as}", v.detail);
             } else if let Some(bad) = verified_note {
                 v.detail = format!("{} · {bad}", v.detail);
                 v.warn = true;
@@ -438,7 +445,7 @@ pub fn summary(it: &Item, v: &RowView) -> String {
         (State::Downloading, None) => format!("{}, Downloading, size unknown", it.filename),
         (State::Paused, Some(p)) => format!("{}, Paused, {p} percent", it.filename),
         (State::Failed(_), _) => format!("{}, Failed, {}", it.filename, v.detail),
-        (State::Done, _) if it.gone != Gone::No => format!("{}, {}, {}", it.filename, v.status, v.detail),
+        (State::Done, _) if it.gone != Gone::No || it.renamed => format!("{}, {}, {}", it.filename, v.status, v.detail),
         _ => format!("{}, {}", it.filename, v.status),
     }
 }
@@ -633,6 +640,12 @@ mod tests {
         assert!(describe(&it, Instant::now(), true).detail.starts_with("Connection lost. Retry in "));
         let f = describe(&item("b.zip", State::Failed("server replied 410 Gone".into())), Instant::now(), false);
         assert_eq!((f.primary, f.secondary), (Act::Retry, Some(Act::Delete)));
+        // A redownload whose link has expired needs a new link, not a retry.
+        let mut again = item("b.zip", State::Failed("server replied 403 Forbidden".into()));
+        again.again = true;
+        assert_eq!(describe(&again, Instant::now(), false).primary, Act::NewLink);
+        again.state = State::Failed("request failed: dns".into());
+        assert_eq!(describe(&again, Instant::now(), false).primary, Act::Retry, "only an expired link asks for a new one");
         assert!(f.problem && f.detail.contains("may have expired"));
     }
 
@@ -654,7 +667,7 @@ mod tests {
         let mut d = item("a.iso", State::Done);
         d.gone = Gone::File;
         let v = describe(&d, Instant::now(), false);
-        assert_eq!((v.status, v.primary, v.secondary, v.warn), ("Missing", Act::Redownload, Some(Act::Remove), true));
+        assert_eq!((v.status, v.primary, v.secondary, v.warn), ("Missing", Act::Redownload, None, true));
         assert!(v.detail.starts_with("The file is no longer in"), "{}", v.detail);
         assert_eq!(describe(&d, Instant::now(), true).detail, "File missing.");
         assert_eq!(Act::Redownload.accessible("a.iso"), "Redownload a.iso");

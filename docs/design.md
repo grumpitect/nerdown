@@ -364,3 +364,7 @@ Settings stays a modal over the window (a separate OS window was tried and rejec
 ## Closer to Apple's sizes
 
 Owner call, December 15 2026: move toward macOS sizes. This supersedes the 30 pt control, 14 pt type and 76 pt row figures in option-a-spec.md. Body and button text 13, secondary text 11, dialog titles 15, row buttons and dialog buttons 24 tall (stepper 22), toolbar buttons, filter and settings button 28, list rows 64, button padding 14 by 3 (8 in rows so "Redownload" fits 92 wide). The segmented control is 24 tall. The font is still egui's default, and dialogs are still modals rather than real sheets (egui cannot make sheets).
+
+## Redownload, finished (December 15 2026)
+
+A Missing row carries one button, Redownload (140 wide, no second button); Remove is in the row menu and on Backspace. The Offline row carries one button too, Open. A redownload whose link has died (401, 403, 410) shows New Link… as its one button instead of Retry. A file saved under another name because the name was taken says "Saved as name (1).ext" on its row (a persisted `renamed` flag set by the engine when it finishes). Download > Redownload Missing Files: one missing file starts at once, several ask first, none says "No files are missing." Row menu items fill with the selection colour on hover.

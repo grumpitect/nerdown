@@ -15,10 +15,16 @@ pub enum MenuAction {
     ShowInFinder,
     PauseAll,
     ResumeAll,
+    RedownloadMissing,
     Quit,
 }
 
 static PENDING: Mutex<Vec<MenuAction>> = Mutex::new(Vec::new());
+
+/// For tests: choose a menu command as if it came from the menu bar.
+pub fn push_for_test(a: MenuAction) {
+    PENDING.lock().unwrap_or_else(|e| e.into_inner()).push(a);
+}
 
 /// Menu commands chosen since the last call.
 pub fn drain() -> Vec<MenuAction> {
@@ -47,6 +53,7 @@ pub fn install(on_event: impl Fn() + Send + Sync + 'static) -> Option<MenuBar> {
     let reveal = item("reveal", "Show in Finder", Some("shift+cmd+r"));
     let pause_all = item("pause_all", "Pause All", Some("shift+cmd+p"));
     let resume_all = item("resume_all", "Resume All", Some("shift+cmd+u"));
+    let redownload_missing = item("redownload_missing", "Redownload Missing Files", None);
 
     let menu = Menu::new();
     let app = Submenu::with_items(
@@ -67,7 +74,7 @@ pub fn install(on_event: impl Fn() + Send + Sync + 'static) -> Option<MenuBar> {
     .ok()?;
     let file = Submenu::with_items("File", true, &[&add, &sep(), &PredefinedMenuItem::close_window(None)]).ok()?;
     let view = Submenu::with_items("View", true, &[&filter]).ok()?;
-    let download = Submenu::with_items("Download", true, &[&reveal, &sep(), &pause_all, &resume_all]).ok()?;
+    let download = Submenu::with_items("Download", true, &[&reveal, &sep(), &pause_all, &resume_all, &sep(), &redownload_missing]).ok()?;
     let window = Submenu::with_items("Window", true, &[&PredefinedMenuItem::minimize(None), &PredefinedMenuItem::maximize(None)]).ok()?;
     menu.append_items(&[&app, &file, &view, &download, &window]).ok()?;
     menu.init_for_nsapp();
@@ -82,6 +89,7 @@ pub fn install(on_event: impl Fn() + Send + Sync + 'static) -> Option<MenuBar> {
             "reveal" => MenuAction::ShowInFinder,
             "pause_all" => MenuAction::PauseAll,
             "resume_all" => MenuAction::ResumeAll,
+            "redownload_missing" => MenuAction::RedownloadMissing,
             _ => return,
         };
         PENDING.lock().unwrap_or_else(|e| e.into_inner()).push(action);

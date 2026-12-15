@@ -394,6 +394,13 @@ impl App {
         }
     }
 
+    /// For tests: change every row, as a worker thread would.
+    pub fn items_mut_for_test(&mut self, f: impl Fn(&mut Item)) {
+        for e in &self.entries {
+            f(&mut e.item.lock().unwrap());
+        }
+    }
+
     pub fn settings_mut(&mut self) -> &mut Settings {
         &mut self.settings
     }
@@ -626,6 +633,7 @@ impl App {
             it.state = State::Queued;
             it.gone = Gone::No;
             it.again = true;
+            it.renamed = false;
             it.downloaded = 0;
             it.total = None;
             it.segments.clear();
@@ -637,6 +645,23 @@ impl App {
             it.retries = 0;
             it.retry_at = None;
             it.note = None;
+        }
+    }
+
+    /// The menu item: one missing file downloads again at once, several ask first, none says so.
+    pub fn redownload_missing(&mut self) {
+        let ids: Vec<u64> = self
+            .entries
+            .iter()
+            .filter_map(|e| {
+                let it = e.item.lock().unwrap();
+                (it.state == State::Done && it.gone.is_missing()).then_some(it.id)
+            })
+            .collect();
+        match ids.len() {
+            0 => self.flash("No files are missing."),
+            1 => self.redownload(ids[0]),
+            _ => self.bulk_redownload = true,
         }
     }
 
@@ -770,6 +795,7 @@ impl App {
             Act::Resume | Act::Retry => self.resume(id),
             Act::Remove => self.remove(id),
             Act::Redownload => self.redownload(id),
+            Act::NewLink => self.new_link = Some(NewLink { id, text: String::new() }),
             Act::Cancel | Act::Delete => self.confirm = Some((id, act)),
             Act::Open | Act::ShowInFinder => {
                 if let Gone::Offline(d) = &it.gone {
@@ -1175,13 +1201,25 @@ impl App {
             egui::Frame::popup(ui.style()).fill(t.bg2).stroke(Stroke::new(1.0, t.line)).corner_radius(10.0).inner_margin(6.0).show(ui, |ui| {
                 ui.set_width(238.0);
                 ui.spacing_mut().item_spacing.y = 2.0;
+                // Items are flat until hovered, then fill with the selection colour (a frame-less button never would).
+                {
+                    let w = &mut ui.visuals_mut().widgets;
+                    w.inactive.weak_bg_fill = Color32::TRANSPARENT;
+                    w.inactive.bg_stroke = Stroke::NONE;
+                    for st in [&mut w.hovered, &mut w.active] {
+                        st.weak_bg_fill = t.accent_soft;
+                        st.bg_stroke = Stroke::NONE;
+                        st.corner_radius = 6.0.into();
+                    }
+                    w.inactive.corner_radius = 6.0.into();
+                }
                 ui.with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
                     let mut item = |ui: &mut egui::Ui, label: &str, short: &str, p: Pick, danger: bool| {
                         let mut text = RichText::new(label);
                         if danger {
                             text = text.color(t.fail);
                         }
-                        let mut b = egui::Button::new(text).frame(false).min_size(vec2(0.0, 24.0));
+                        let mut b = egui::Button::new(text).min_size(vec2(0.0, 24.0));
                         if !short.is_empty() {
                             b = b.shortcut_text(RichText::new(short).color(t.weak));
                         }
@@ -1862,6 +1900,7 @@ impl App {
                 MenuAction::Filter => self.focus_filter = true,
                 MenuAction::PauseAll => self.pause_ids(&self.visible_ids()),
                 MenuAction::ResumeAll => self.resume_ids(&self.visible_ids()),
+                MenuAction::RedownloadMissing => self.redownload_missing(),
                 MenuAction::ShowInFinder => {
                     if let Some(id) = self.selected {
                         self.do_act(Act::ShowInFinder, id);

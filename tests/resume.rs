@@ -476,3 +476,28 @@ fn a_real_kill_minus_9_loses_nothing_and_the_resumed_file_is_exact() {
     assert_eq!(std::fs::read(dir.join("f.bin")).unwrap(), big_body(), "identical bytes after kill -9 and resume");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_taken_name_is_remembered_as_saved_under_another_name() {
+    let dir = tmpdir("renamed");
+    let port = serve(true);
+    std::fs::write(dir.join("f.bin"), b"someone else's file").unwrap();
+    let u = url::Url::parse(&format!("http://127.0.0.1:{port}/f.bin")).unwrap();
+    let it = Arc::new(Mutex::new(Item::new(1, &u, dir.clone())));
+    run(it.clone(), Arc::new(AtomicBool::new(false)));
+    let i = it.lock().unwrap();
+    assert_eq!((i.state.clone(), i.filename.as_str(), i.renamed), (State::Done, "f (1).bin", true));
+    assert_eq!(std::fs::read(dir.join("f.bin")).unwrap(), b"someone else's file", "the other file is untouched");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_free_name_is_not_marked_renamed() {
+    let dir = tmpdir("notrenamed");
+    let port = serve(true);
+    let u = url::Url::parse(&format!("http://127.0.0.1:{port}/g.bin")).unwrap();
+    let it = Arc::new(Mutex::new(Item::new(1, &u, dir.clone())));
+    run(it.clone(), Arc::new(AtomicBool::new(false)));
+    assert!(!it.lock().unwrap().renamed);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
