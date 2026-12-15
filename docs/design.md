@@ -385,3 +385,23 @@ Display text says "Nerdown"; ids, paths and the crate use lowercase `nerdown`. B
 `~/Library/Application Support/nerdown`. On first start the old `nerdload` data folder is moved over if the new one is absent
 (`store::migrate_old_name`), and `scripts/install.sh` removes the old bundle and old helper manifest. macOS treats the new
 bundle id as a new app, so notification permission is asked again and a Dock pin must be re-added.
+
+## Icon strip rows (2026-12-15)
+
+The owner chose direction A from docs/mockups/row-buttons-a.html (b and c are kept as the alternatives).
+
+- Every row action is a 28 point icon button in one of three slots, 6 points apart, ending 20 points from the right edge:
+  primary (bordered square), secondary (borderless) and More. The slots are the same on every row and at every width, so
+  there is no narrow icon variant any more. Row text buttons are gone.
+- Glyphs are drawn by `src/icons.rs` on a 16 point grid after SF Symbols: pause.fill, play.fill, arrow.clockwise,
+  arrow.up.forward.app (Open), arrow.down.circle (Redownload), link.badge.plus (New Link), xmark.circle (Cancel), trash
+  (Delete), magnifyingglass.circle (Show in Finder), minus.circle (Remove), ellipsis. Tooltips carry the words, and
+  Redownload and New Link start with their name so a lone glyph names itself.
+- Hover fills bg3, press fills line, keyboard focus draws a 2 point accent ring at half strength, Cancel and Delete turn
+  red on a soft red fill under the pointer or focus, disabled icons dim to 40 percent.
+- Status is the dot alone (filled for running states, a ring for queued, colour per state). Its word shows as a hover tip
+  and stays in the row's accessible summary, so colour is never the only carrier for a screen reader.
+- Toolbar: Add Downloads is a 32 by 28 accent button with a plus, Pause All and Resume All are bordered icon buttons
+  (pause.circle, play.circle), Clear stays a word as in Safari's Downloads, and Settings is the gear (gearshape) that
+  macOS itself uses instead of the old sliders glyph. The toolbar no longer collapses into a menu at 640: it fits.
+- The empty state keeps its text button "Add Downloads…".

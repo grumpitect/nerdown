@@ -5,7 +5,7 @@ the whole clipboard text is http(s) URLs separated by whitespace. Design: docs/d
 
 ## Layout
 - src/urls.rs: URL parsing and file names. src/engine.rs: resumable download worker. src/store.rs: saved settings and list.
-- src/app.rs, src/main.rs: the window. tests/resume.rs: engine tests against a local range server.
+- src/app.rs, src/main.rs: the window. src/icons.rs: the painter-drawn icon set (after SF Symbols). tests/resume.rs: engine tests against a local range server.
 - src/inbox.rs, src/bin/nerdown-host.rs, extension/, scripts/install.sh: Chrome hand-off (inbox folder, single-instance lock,
   native messaging helper, extension). tests/handoff.rs drives the helper. Installed app: ~/Applications/Nerdown.app.
 - Run: `cargo run`. Test: `cargo test`.

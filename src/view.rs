@@ -161,9 +161,9 @@ impl Act {
             Act::Cancel => tip!("Cancel and delete the partial file"),
             Act::Delete => tip!("Delete the partial file and remove from list"),
             Act::ShowInFinder => tip!("Show in Finder (⇧⌘R)"),
-            Act::Redownload => tip!("Download the file again"),
+            Act::Redownload => tip!("Redownload: download the file again"),
             Act::Remove => tip!("Remove from the list"),
-            Act::NewLink => tip!("Paste a fresh link for this file"),
+            Act::NewLink => tip!("New Link: paste a fresh link for this file"),
         }
     }
 }

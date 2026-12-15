@@ -58,9 +58,9 @@ To run it without installing: `cargo run --release`.
 
 ## Use
 
-- **Add:** the **+ Add Downloads** button or ⌘N. Paste links, one per line.
-- **Pause or resume** a row with its button, or select it and press Space. **Pause All** and **Resume All** act on
-  the rows the filter is showing.
+- **Add:** the blue **+** button or ⌘N. Paste links, one per line.
+- **Pause or resume** a row with its icon button, or select it and press Space. The pause and play buttons in the
+  toolbar act on the rows the filter is showing. Hover any icon for its name; hover a row's coloured dot for its status.
 - **More:** the **…** button or a right click gives Copy Link, Copy File Path, New Link…, Verify Checksum… and
   Remove from List.
 - **Filter:** ⌘F. It also understands words like `missing` and `failed`.

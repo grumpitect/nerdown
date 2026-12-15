@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Nerdown row buttons, direction A: icon strip</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:400 13px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Helvetica,Arial,sans-serif;background:var(--page);color:var(--pagetext);-webkit-font-smoothing:antialiased}
+body.dark{--page:#0E0E10;--pagetext:#E8E8EC;--pageweak:#A9A9B2;--pagecard:#19191C;--pageline:#2E2E33;
+ --bg:#1E1E20;--bg2:#252528;--bg3:#36363B;--press:#424248;--text:#ECECEF;--weak:#A6A6AE;--line:#3A3A3F;--hair:#2E2E32;
+ --btn:#2A2A2E;--bline:#7C7C84;--accent:#5AA9FF;--onaccent:#08182B;--paused:#E5B550;--done:#5CC98A;--fail:#FF7B72;
+ --accentSoft:#1D3249;--failSoft:#3F2422;--failInk:#FF9189;--track:#3A3A40;--hover:#26262A;--sel:#233244;
+ --ring:rgba(90,169,255,.55);--tipbg:#2C2C30;--shadow:0 6px 16px rgba(0,0,0,.45)}
+body.light{--page:#E7E7EB;--pagetext:#1C1C1F;--pageweak:#4F4F58;--pagecard:#FFFFFF;--pageline:#D2D2D8;
+ --bg:#FFFFFF;--bg2:#F5F5F7;--bg3:#E6E6EB;--press:#D8D8DE;--text:#1D1D1F;--weak:#575761;--line:#D6D6DC;--hair:#E9E9ED;
+ --btn:#F5F5F7;--bline:#888892;--accent:#1A63C2;--onaccent:#FFFFFF;--paused:#875A00;--done:#17773A;--fail:#C4202B;
+ --accentSoft:#E8F1FC;--failSoft:#FDEDEC;--failInk:#A01A24;--track:#E1E1E7;--hover:#F6F6F8;--sel:#EDF3FC;
+ --ring:rgba(26,99,194,.5);--tipbg:#F5F5F7;--shadow:0 6px 16px rgba(0,0,0,.16)}
+.page{max-width:1000px;margin:0 auto;padding:20px 20px 48px}
+header{display:flex;align-items:flex-start;gap:16px;margin-bottom:14px}
+header h1{font-size:20px;font-weight:600;flex:1}
+header p.sub{color:var(--pageweak);font-size:13px;margin-top:2px}
+.pill{display:inline-flex;border:1px solid var(--pageline);border-radius:8px;overflow:hidden;background:var(--pagecard);flex:none}
+.pill button{font:13px/1.3 -apple-system,Helvetica,Arial,sans-serif;color:var(--pagetext);background:transparent;border:0;padding:6px 14px;cursor:pointer}
+.pill button:hover{background:var(--pageline)}
+.pill button[aria-pressed=true]{background:var(--pagetext);color:var(--page)}
+.pill button:focus-visible{outline:3px solid var(--ring);outline-offset:-3px}
+.card{background:var(--pagecard);border:1px solid var(--pageline);border-radius:8px;padding:12px 14px;margin-bottom:18px}
+.card h2{font-size:13px;font-weight:600;margin-bottom:6px}
+.card ul{padding-left:18px}.card li{margin:3px 0}
+h3.sec{font-size:15px;font-weight:600;margin:22px 0 4px}
+p.cap{color:var(--pageweak);font-size:12px;margin-bottom:10px;max-width:900px}
+/* window */
+.win{--W:900px;--g:16px;--g2:16px;--sz:148px;width:var(--W);background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);position:relative}
+.win.n{--W:640px;--g:12px;--g2:0px;--sz:0px}
+.win.strip{border-radius:8px}
+.tb{height:52px;display:flex;align-items:center;gap:8px;padding:0 20px;border-bottom:1px solid var(--hair)}
+.lights{display:flex;gap:8px;margin-right:16px;flex:none}
+.tl{width:12px;height:12px;border-radius:50%}.tl.r{background:#FF5F57}.tl.y{background:#FEBC2E}.tl.g{background:#28C840}
+.sp{flex:1}
+.tbtn{font:400 13px/1 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;height:28px;min-width:28px;padding:0 12px;border-radius:6px;border:1px solid var(--bline);background:var(--btn);color:var(--text);display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;flex:none;position:relative;cursor:default}
+.tbtn:hover,.tbtn.hov{background:var(--bg3)}
+.tbtn:active{background:var(--press)}
+.tbtn.icon{width:32px;padding:0}
+.tbtn.quiet{border-color:transparent;background:transparent;color:var(--text);width:28px;padding:0}
+.tbtn.quiet:hover{background:var(--bg3)}
+.tbtn.accent{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}
+.tbtn.accent:hover{filter:brightness(1.08)}
+.tbtn svg.ic{width:16px;height:16px}
+.segc{display:inline-flex;border:1px solid var(--bline);border-radius:6px;overflow:visible;flex:none;background:var(--btn)}
+.segc .tbtn{border:0;border-radius:0;background:transparent;height:26px}
+.segc .tbtn:first-child{border-radius:5px 0 0 5px}.segc .tbtn:last-child{border-radius:0 5px 5px 0}
+.segc .tbtn+.tbtn{border-left:1px solid var(--bline)}
+.segc .tbtn:hover{background:var(--bg3)}
+.flt{width:200px;height:28px;display:flex;align-items:center;gap:6px;padding:0 10px 0 8px;border-radius:6px;background:var(--bg2);border:1px solid var(--line);color:var(--weak);font-size:13px;flex:none}
+.flt svg.ic{width:14px;height:14px}
+.win.n .flt{width:160px}
+button:focus{outline:none}
+.tbtn:focus-visible,.tbtn.kf,.ib:focus-visible,.ib.kf,.pb:focus-visible,.pb.kf{box-shadow:0 0 0 3px var(--ring)}
+/* rows */
+.list{border-bottom:0}
+.row{display:grid;grid-template-columns:104px var(--g) minmax(0,1fr) var(--g2) var(--sz) var(--g) var(--actW);height:64px;align-items:center;padding:0 20px;border-bottom:1px solid var(--hair);position:relative}
+.row:hover,.row.hov{background:var(--hover)}
+.row.sel{background:var(--sel)}
+.c-st{grid-column:1;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
+.dot.ring{background:transparent;border:1.5px solid currentColor}
+.c-nm{grid-column:3;min-width:0}
+.nmline{display:flex;align-items:center;height:18px;min-width:0;white-space:nowrap}
+.nm{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tag{font-size:11px;line-height:16px;padding:0 6px;border-radius:5px;background:var(--bg3);color:var(--weak);margin-left:8px;flex:none}
+.ln{height:4px;margin:6px 0 5px}
+.bar{height:4px;border-radius:2px;background:var(--track);overflow:hidden;max-width:300px}
+.bar i{display:block;height:100%}
+.det{font-size:11px;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--weak)}
+.row.nobar .det{margin-top:3px}
+.c-sz{grid-column:5;text-align:right;font:12px/17px ui-monospace,Menlo,monospace;white-space:nowrap;overflow:hidden}
+.c-sz .s2{color:var(--weak);font-size:11px}
+.win.n .c-sz{display:none}
+.c-act{grid-column:7;display:flex;align-items:center;justify-content:flex-end;gap:var(--ag)}
+.accent-t{color:var(--accent)}.paused-t{color:var(--paused)}.done-t{color:var(--done)}.fail-t{color:var(--fail)}.weak-t{color:var(--weak)}
+.bg-accent{background:var(--accent)}.bg-paused{background:var(--paused)}.bg-fail{background:var(--fail)}
+.sb{height:34px;display:flex;align-items:center;padding:0 20px;font-size:11px;color:var(--weak);border-top:1px solid var(--hair);margin-top:-1px}
+.sb b{font:600 12px ui-monospace,Menlo,monospace;color:var(--text)}
+/* icons */
+svg.ic{display:block;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+svg.ic .f{fill:currentColor;stroke:none}
+/* icon button */
+.ib{width:28px;height:28px;padding:0;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--weak);display:inline-flex;align-items:center;justify-content:center;position:relative;flex:none;cursor:default}
+.ib svg.ic{width:16px;height:16px}
+.ib:hover,.ib.hov{background:var(--bg3);color:var(--text)}
+.ib:active{background:var(--press)}
+.ib.on{background:var(--bg3);color:var(--text)}
+.ib.pri{border-color:var(--bline);background:var(--btn);color:var(--text)}
+.ib.pri:hover,.ib.pri.hov{background:var(--bg3)}
+.ib.danger:hover,.ib.danger.hov,.ib.danger:focus-visible,.ib.danger.kf{color:var(--failInk);background:var(--failSoft)}
+.ib.circ{border-radius:50%;color:var(--weak)}
+.ib.circ svg.ic{width:20px;height:20px}
+.ib.circ:hover,.ib.circ.hov{color:var(--text);background:var(--bg3)}
+/* push button (B) */
+.pb{font:400 13px/1 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;width:92px;height:24px;border-radius:6px;border:1px solid var(--bline);background:var(--btn);color:var(--text);flex:none;position:relative;cursor:default;white-space:nowrap}
+.pb:hover,.pb.hov{background:var(--bg3)}.pb:active{background:var(--press)}
+/* C: reveal */
+.revealing .c-act>*{opacity:0;transition:opacity .12s}
+.revealing .row:hover .c-act>*,.revealing .row.hov .c-act>*,.revealing .row.sel .c-act>*,.revealing .row:focus-within .c-act>*,.revealing .row.fw .c-act>*,.revealing .row.attn .c-act>.ib.circ{opacity:1}
+/* tooltips */
+.tip,[data-tip]:hover::after,[data-tip]:focus-visible::after{position:absolute;top:calc(100% + 6px);right:-4px;z-index:40;font:400 11px/1.35 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;color:var(--text);background:var(--tipbg);border:1px solid var(--line);border-radius:5px;padding:3px 7px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.18);pointer-events:none;text-align:left}
+[data-tip]:hover::after,[data-tip]:focus-visible::after{content:attr(data-tip);animation:tipin .12s .45s both}
+.tleft .tip,.tleft[data-tip]:hover::after,.tleft[data-tip]:focus-visible::after{right:auto;left:-4px}
+@keyframes tipin{from{opacity:0}to{opacity:1}}
+/* menu */
+.menu{position:absolute;width:238px;background:var(--bg2);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:6px;z-index:30}
+.mi{display:flex;align-items:center;gap:8px;height:24px;padding:0 8px;border-radius:6px;font-size:13px;white-space:nowrap}
+.mi svg.ic{width:14px;height:14px;color:var(--weak);flex:none}
+.mi .k{margin-left:auto;color:var(--weak)}
+.mi.hot{background:var(--accentSoft)}
+.mi.danger,.mi.danger svg.ic{color:var(--fail)}
+.msep{height:1px;background:var(--line);margin:5px 8px}
+/* samples */
+.samples{display:flex;flex-direction:column;gap:22px}
+.sample{position:relative}
+.sample .lbl{font-size:12px;font-weight:600;margin-bottom:6px}
+.sample.menu-s{padding-bottom:250px}
+/* legend */
+table.leg{border-collapse:collapse;width:100%;max-width:960px;background:var(--pagecard);border:1px solid var(--pageline);border-radius:8px;font-size:12px}
+table.leg th,table.leg td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--pageline);vertical-align:middle}
+table.leg th{font-weight:600;font-size:11px;color:var(--pageweak)}
+table.leg td.g{width:40px}
+table.leg td.g span{display:inline-flex;width:28px;height:28px;align-items:center;justify-content:center;border-radius:6px;background:var(--bg);color:var(--text);border:1px solid var(--pageline)}
+table.leg td.g svg.ic{width:16px;height:16px}
+table.leg td.g svg.ic.big{width:20px;height:20px}
+table.leg code{font:11.5px ui-monospace,Menlo,monospace}
+table.leg tr.grp td{font-weight:600;background:var(--page);font-size:11px;color:var(--pageweak)}
+.foot{font-size:12px;color:var(--pageweak);margin-top:12px;max-width:900px}
+.foot li{margin:3px 0}
+.vh{position:absolute;width:0;height:0;overflow:hidden}
+</style></head>
+<body class="light">
+<svg class="vh" aria-hidden="true" focusable="false"><defs id="masks"></defs></svg>
+<div class="page">
+<header>
+ <div style="flex:1"><h1>Nerdown row buttons, direction A: icon strip</h1><p class="sub">Static mockup, design only. Body text 13 pt, secondary 11 pt, rows 64, toolbar 52. Hover or Tab through any window to see live hover fills, focus rings and tooltips.</p></div>
+ <div class="pill" role="group" aria-label="Appearance"><button id="bl" aria-pressed="true">Light</button><button id="bd" aria-pressed="false">Dark</button></div>
+</header>
+<section class="card" aria-label="Rationale"><h2>Rationale and trade-offs</h2><ul><li>Every row action is a 28 pt icon button in three fixed slots: the primary in a bordered square, the secondary and More borderless, so all rows line up exactly and names gain about 170 pt.</li><li>Glyphs follow Safari's Downloads list and Finder; the toolbar becomes Finder-like icons, with Clear kept as a word because Safari's own Downloads popover uses the word too.</li><li>Trade-off: icons must be learnt. Pause, Resume, Retry and Cancel read at once, but Open, New Link and Redownload rely on the tooltip, the accessible name and the More menu (which keeps words).</li><li>Destructive glyphs (xmark.circle, trash) sit in grey ink and only turn red on hover or focus; the confirm dialog still guards them.</li></ul></section>
+<h3 class="sec">Window, 900 wide</h3>
+<p class="cap">Rows from <code>describe()</code>: Downloading and Queued (Pause, Cancel), Paused (Resume, Cancel), Failed with an expired link on a redownload (<code>again &amp;&amp; link_expired</code>, so New Link replaces Retry), Failed generic (Retry, Delete), Done (Open, Show in Finder), Missing (Redownload, Remove).</p>
+<div id="wide"></div>
+<h3 class="sec">Window, 640 wide</h3>
+<p class="cap">Drawn at full height so all seven rows show; the real minimum window is 640 by 400 and scrolls. The size column folds into the detail line below 860, as today.</p>
+<div id="narrow"></div>
+<h3 class="sec">States</h3>
+<p class="cap">One row each, 900 wide. Tooltips appear after a short delay on hover and at once on keyboard focus.</p>
+<div class="samples" id="samples"></div>
+<h3 class="sec">Legend</h3>
+<p class="cap">Glyphs are drawn on a 16 pt grid with lines, circles, arcs and rounded rectangles only, stroke 1.5 with round caps, so egui's painter can draw each one (arcs as short polylines). <code>{file}</code> is the row's file name, as <code>Act::accessible()</code> builds it.</p>
+<table class="leg" id="legend"></table>
+<ul class="foot" id="foot"></ul>
+</div>
+<script>
+"use strict";
+const DIR = "A";
+const GEAR = '<path d="M6.75 3.00 L7.05 1.22 L8.95 1.22 L9.25 3.00 L10.65 3.59 L12.12 2.53 L13.47 3.88 L12.41 5.35 L13.00 6.75 L14.78 7.05 L14.78 8.95 L13.00 9.25 L12.41 10.65 L13.47 12.12 L12.12 13.47 L10.65 12.41 L9.25 13.00 L8.95 14.78 L7.05 14.78 L6.75 13.00 L5.35 12.41 L3.88 13.47 L2.53 12.12 L3.59 10.65 L3.00 9.25 L1.22 8.95 L1.22 7.05 L3.00 6.75 L3.59 5.35 L2.53 3.88 L3.88 2.53 L5.35 3.59Z" stroke-width="1.35"/><circle cx="8" cy="8" r="2.2"/>';
+const SEAL = '<path d="M8.00 1.40 L9.45 2.59 L11.30 2.28 L11.96 4.04 L13.72 4.70 L13.41 6.55 L14.60 8.00 L13.41 9.45 L13.72 11.30 L11.96 11.96 L11.30 13.72 L9.45 13.41 L8.00 14.60 L6.55 13.41 L4.70 13.72 L4.04 11.96 L2.28 11.30 L2.59 9.45 L1.40 8.00 L2.59 6.55 L2.28 4.70 L4.04 4.04 L4.70 2.28 L6.55 2.59Z" stroke-width="1.3"/><path d="M5.6 8.1 7.3 9.8 10.5 6.4"/>';
+const G = {
+ "pause.fill":'<rect class="f" x="4.2" y="3" width="2.7" height="10" rx=".9"/><rect class="f" x="9.1" y="3" width="2.7" height="10" rx=".9"/>',
+ "play.fill":'<path class="f" d="M4.8 3.5v9c0 .7.7 1.1 1.3.7l6.9-4.5c.5-.3.5-1.1 0-1.4L6.1 2.8c-.6-.4-1.3 0-1.3.7z"/>',
+ "arrow.clockwise":'<path d="M11.9 4.9A5 5 0 1 1 8 3.3"/><path d="M6.3 1.5 8.1 3.3 6.3 5.1"/>',
+ "arrow.up.forward.app":'<path d="M7 2.8H4.6a1.8 1.8 0 0 0-1.8 1.8v6.8a1.8 1.8 0 0 0 1.8 1.8h6.8a1.8 1.8 0 0 0 1.8-1.8V9"/><path d="M8 8l5-5M9.4 3H13v3.6"/>',
+ "xmark.circle":'<circle cx="8" cy="8" r="6.5"/><path d="M5.9 5.9l4.2 4.2M10.1 5.9l-4.2 4.2"/>',
+ "trash":'<path d="M2.8 4.3h10.4M6.2 4.3V3.1a.8.8 0 0 1 .8-.8h2a.8.8 0 0 1 .8.8v1.2M4.2 4.3l.6 8.5a1 1 0 0 0 1 .9h4.4a1 1 0 0 0 1-.9l.6-8.5M6.8 6.8v4.5M9.2 6.8v4.5"/>',
+ "magnifyingglass":'<circle cx="7" cy="7" r="4.3"/><path d="M10.2 10.2l3.3 3.3"/>',
+ "magnifyingglass.circle":'<circle cx="8" cy="8" r="6.5"/><circle cx="7.4" cy="7.4" r="2.4"/><path d="M9.2 9.2l1.9 1.9"/>',
+ "arrow.down.circle":'<circle cx="8" cy="8" r="6.5"/><path d="M8 4.7v6.4M5.4 8.6 8 11.2l2.6-2.6"/>',
+ "minus.circle":'<circle cx="8" cy="8" r="6.5"/><path d="M5.2 8h5.6"/>',
+ "link.badge.plus":'<g transform="translate(0.2 3.2) scale(.52)" stroke-width="2.9"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></g><path d="M12.6 1.4v4.6M10.3 3.7h4.6"/>',
+ "link":'<g transform="translate(.6 .6) scale(.62)" stroke-width="2.4"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></g>',
+ "ellipsis":'<circle class="f" cx="3.4" cy="8" r="1.25"/><circle class="f" cx="8" cy="8" r="1.25"/><circle class="f" cx="12.6" cy="8" r="1.25"/>',
+ "ellipsis.circle":'<circle cx="8" cy="8" r="6.5"/><circle class="f" cx="5.2" cy="8" r=".95"/><circle class="f" cx="8" cy="8" r=".95"/><circle class="f" cx="10.8" cy="8" r=".95"/>',
+ "plus":'<path d="M8 3v10M3 8h10"/>',
+ "pause.circle":'<circle cx="8" cy="8" r="6.5"/><path d="M6.5 5.6v4.8M9.5 5.6v4.8"/>',
+ "play.circle":'<circle cx="8" cy="8" r="6.5"/><path class="f" d="M6.5 5.6v4.8c0 .4.4.6.7.4l3.6-2.4c.3-.2.3-.6 0-.8L7.2 5.2c-.3-.2-.7 0-.7.4z"/>',
+ "gearshape":GEAR,
+ "doc.on.doc":'<rect x="5.4" y="2.2" width="8" height="9.6" rx="1.6"/><path d="M3 5v7.2a1.6 1.6 0 0 0 1.6 1.6H10"/>',
+ "checkmark.seal":SEAL,
+};
+/* filled circle glyphs: a white circle with the glyph cut out, drawn as one masked fill */
+const MK = {
+ "pause.circle.fill":'<rect x="5.3" y="4.9" width="1.9" height="6.2" rx=".6" fill="#000" stroke="none"/><rect x="8.8" y="4.9" width="1.9" height="6.2" rx=".6" fill="#000" stroke="none"/>',
+ "play.circle.fill":'<path d="M6.3 5.1v5.8c0 .4.4.6.8.4l4.4-2.9c.3-.2.3-.6 0-.8L7.1 4.7c-.4-.2-.8 0-.8.4z" fill="#000" stroke="none"/>',
+ "arrow.clockwise.circle.fill":'<path d="M10.7 6.3A3.2 3.2 0 1 1 8 4.9"/><path d="M6.7 3.7 8 4.9 6.7 6.1"/>',
+ "arrow.up.forward.circle.fill":'<path d="M5.5 10.5 10.3 5.7M6.8 5.5h3.7v3.7"/>',
+ "arrow.down.circle.fill":'<path d="M8 4.4v6.8M5.5 8.8 8 11.3l2.5-2.5"/>',
+ "link.circle.fill":'<g transform="translate(3.5 3.5) scale(.375)" stroke-width="3.7"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></g>',
+};
+const slug = n => n.replace(/\./g, "-");
+document.getElementById("masks").innerHTML = Object.entries(MK).map(([n, g]) =>
+ `<mask id="m-${slug(n)}" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16"><rect width="16" height="16" fill="#000"/><circle cx="8" cy="8" r="7.4" fill="#fff"/><g fill="none" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${g}</g></mask>`).join("");
+function icon(n, cls = "") {
+ if (MK[n]) return `<svg class="ic ${cls}" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect width="16" height="16" class="f" mask="url(#m-${slug(n)})"/></svg>`;
+ return `<svg class="ic ${cls}" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${G[n]}</svg>`;
+}
+const esc = s => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+const ACT = {
+ pause:{l:"Pause", g:"pause.fill", gc:"pause.circle.fill", tip:"Pause (Space)"},
+ resume:{l:"Resume", g:"play.fill", gc:"play.circle.fill", tip:"Resume (Space)"},
+ retry:{l:"Retry", g:"arrow.clockwise", gc:"arrow.clockwise.circle.fill", tip:"Retry from where it stopped"},
+ open:{l:"Open", g:"arrow.up.forward.app", gc:"arrow.up.forward.circle.fill", tip:"Open the file (⌘O)"},
+ redownload:{l:"Redownload", g:"arrow.down.circle", gc:"arrow.down.circle.fill", tip:"Redownload: download the file again"},
+ newlink:{l:"New Link…", g:"link.badge.plus", gc:"link.circle.fill", tip:"New Link: paste a fresh link for this file", acc:f => `New Link for ${f}`},
+ cancel:{l:"Cancel", g:"xmark.circle", danger:true, tip:"Cancel and delete the partial file"},
+ del:{l:"Delete…", g:"trash", danger:true, tip:"Delete the partial file and remove from list", acc:f => `Delete ${f}`},
+ reveal:{l:"Show in Finder", g:"magnifyingglass.circle", tip:"Show in Finder (⇧⌘R)", acc:f => `Show ${f} in Finder`},
+ remove:{l:"Remove", g:"minus.circle", tip:"Remove from the list"},
+ more:{l:"More", g:"ellipsis", tip:"More actions", acc:f => `More actions for ${f}`},
+};
+const accName = (k, f) => ACT[k].acc ? ACT[k].acc(f) : `${ACT[k].l} ${f}`;
+
+const ROWS = [
+ {st:"Downloading", c:"accent", name:"ubuntu-24.04.1-desktop-amd64.iso", bar:[1.1,"accent"], det:"13 min left", nd:"52.4 MB / 4.8 GB · 6.0 MB/s · 13 min left", s1:"52.4 MB / 4.8 GB", s2:"6.0 MB/s", p:"pause", s:"cancel"},
+ {st:"Queued", c:"weak", ring:true, name:"blender-4.3.2-macos-arm64.dmg", det:"Waiting for a free slot", nd:"412.6 MB · Waiting for a free slot", s1:"412.6 MB", tag:"installer", p:"pause", s:"cancel"},
+ {st:"Paused", c:"paused", name:"conference-talk-2026.mp4", bar:[38,"paused"], det:"684.0 MB of 1.8 GB", nd:"684.0 MB of 1.8 GB", s1:"684.0 MB / 1.8 GB", s2:"38%", p:"resume", s:"cancel"},
+ {st:"Failed", c:"fail", name:"dataset-v3.zip", bar:[42,"fail"], det:"The server refused the link. It may have expired.", nd:"Link refused. It may have expired.", problem:true, s1:"399.0 MB / 950.0 MB", p:"newlink", s:"del", attn:true},
+ {st:"Failed", c:"fail", name:"fonts-collection.tar.gz", bar:[61,"fail"], det:"Could not reach the server.", nd:"Server not reachable.", problem:true, s1:"73.2 MB / 120.0 MB", p:"retry", s:"del", attn:true},
+ {st:"Done", c:"done", name:"notes.pdf", det:"Today 14:02 · ~/Downloads", nd:"4.2 MB · Today 14:02", s1:"4.2 MB", p:"open", s:"reveal"},
+ {st:"Missing", c:"paused", name:"Firefox 133.0.dmg", tag:"installer", det:"The file is no longer in ~/Downloads.", nd:"File missing.", warn:true, s1:"132.4 MB", p:"redownload", s:"remove", attn:true},
+];
+
+/* o: per-render state. o.hov = action key shown hovered with its tip, o.kf = action key with keyboard focus and tip, o.menu = More open */
+function ib(k, f, cls, o, big) {
+ const a = ACT[k];
+ let x = cls + (a.danger ? " danger" : "");
+ const forced = o.hov === k || o.kf === k;
+ if (o.hov === k) x += " hov";
+ if (o.kf === k) x += " kf";
+ if (k === "more" && o.menu) x += " on";
+ const g = big && a.gc ? a.gc : a.g;
+ return `<button class="ib ${x}" aria-label="${esc(accName(k, f))}"${forced || (k === "more" && o.menu) ? "" : ` data-tip="${esc(a.tip)}"`}${k === "more" ? ' aria-haspopup="menu"' + (o.menu ? ' aria-expanded="true"' : "") : ""}>${icon(g)}${forced ? `<span class="tip" role="tooltip">${esc(a.tip)}</span>` : ""}</button>`;
+}
+function pb(k, f, o) {
+ const a = ACT[k];
+ let x = "";
+ const forced = o.hov === k || o.kf === k;
+ if (o.hov === k) x += " hov";
+ if (o.kf === k) x += " kf";
+ return `<button class="pb${x}" aria-label="${esc(accName(k, f))}"${forced ? "" : ` data-tip="${esc(a.tip)}"`}>${esc(a.l)}${forced ? `<span class="tip" role="tooltip">${esc(a.tip)}</span>` : ""}</button>`;
+}
+const ACTW = {A:"96px", B:"162px", C:"96px"};
+const AG = {A:"6px", B:"6px", C:"6px"};
+function actions(r, o) {
+ if (DIR === "A") return ib(r.p, r.name, "pri", o) + ib(r.s, r.name, "", o) + ib("more", r.name, "", o);
+ if (DIR === "B") return pb(r.p, r.name, o) + `<span style="width:2px"></span>` + ib(r.s, r.name, "", o) + ib("more", r.name, "", o);
+ return ib(r.p, r.name, "circ", o, true) + ib(r.s, r.name, "", o) + ib("more", r.name, "", o);
+}
+function row(r, narrow, o = {}) {
+ const det = narrow ? r.nd : r.det;
+ const dc = r.problem ? "fail-t" : r.warn ? "paused-t" : "";
+ const summ = `${r.name}, ${r.st}, ${det}`;
+ const cls = [r.bar ? "" : "nobar", r.attn ? "attn" : "", o.rowcls || ""].join(" ");
+ return `<div class="row ${cls}" role="listitem" aria-label="${esc(summ)}">
+  <div class="c-st ${r.c}-t"><span class="dot${r.ring ? " ring" : ""}"></span><span>${r.st}</span></div>
+  <div class="c-nm"><div class="nmline"><span class="nm">${esc(r.name)}</span>${r.tag ? `<span class="tag">${r.tag}</span>` : ""}</div>${r.bar ? `<div class="ln"><div class="bar"><i class="bg-${r.bar[1]}" style="width:${r.bar[0]}%"></i></div></div>` : ""}<div class="det ${dc}">${esc(det)}</div></div>
+  <div class="c-sz">${r.s1 ? `<div>${r.s1}</div>` : ""}${r.s2 ? `<div class="s2">${r.s2}</div>` : ""}</div>
+  <div class="c-act">${actions(r, o)}</div></div>`;
+}
+function tb(k, inner, cls, tip, name, left) {
+ return `<button class="tbtn ${cls}${left ? " tleft" : ""}" aria-label="${esc(name)}" data-tip="${esc(tip)}">${inner}</button>`;
+}
+const TIP = {add:"Add downloads (⌘N)", pause:"Pause active downloads (⇧⌘P)", resume:"Resume paused and failed downloads (⇧⌘U)", clear:"Remove finished downloads from the list. Files stay on disk.", settings:"Settings (⌘,)", filter:"Filter the list by name (⌘F)", globals:"Pause All, Resume All and Clear Finished"};
+function toolbar(narrow) {
+ const lights = `<div class="lights" aria-hidden="true"><span class="tl r"></span><span class="tl y"></span><span class="tl g"></span></div>`;
+ const flt = `<div class="flt" role="searchbox" aria-label="Filter" title="${TIP.filter}">${icon("magnifyingglass")}<span>Filter</span></div>`;
+ const gear = tb("settings", icon("gearshape"), "quiet", TIP.settings, "Settings");
+ let left, right;
+ if (DIR === "A") {
+  left = tb("add", icon("plus"), "icon accent", TIP.add, "Add Downloads", true);
+  right = tb("p", icon("pause.circle"), "icon", TIP.pause, "Pause All") + tb("r", icon("play.circle"), "icon", TIP.resume, "Resume All") + tb("c", "Clear", "", TIP.clear, "Clear Finished") + `<span style="width:4px"></span>` + gear;
+ } else if (DIR === "B") {
+  left = tb("add", icon("plus") + "Add Downloads…", "accent", TIP.add, "Add Downloads", true);
+  right = narrow
+   ? tb("g", icon("ellipsis.circle"), "icon", TIP.globals, "Download actions") + `<span style="width:4px"></span>` + gear
+   : tb("p", "Pause All", "", TIP.pause, "Pause All") + tb("r", "Resume All", "", TIP.resume, "Resume All") + tb("c", "Clear Finished", "", TIP.clear, "Clear Finished") + `<span style="width:4px"></span>` + gear;
+ } else {
+  left = narrow ? tb("add", icon("plus"), "icon accent", TIP.add, "Add Downloads", true) : tb("add", icon("plus") + "Add Downloads…", "accent", TIP.add, "Add Downloads", true);
+  right = `<div class="segc" role="group" aria-label="All downloads">${tb("p", icon("pause.circle"), "icon", TIP.pause, "Pause All")}${tb("r", icon("play.circle"), "icon", TIP.resume, "Resume All")}</div>` + tb("c", narrow ? "Clear" : "Clear Finished", "", TIP.clear, "Clear Finished") + `<span style="width:4px"></span>` + gear;
+ }
+ return `<div class="tb">${lights}${left}<span style="width:4px"></span>${flt}<span class="sp"></span>${right}</div>`;
+}
+function win(narrow) {
+ return `<div class="win${narrow ? " n" : ""}${DIR === "C" ? " revealing" : ""}" style="--actW:${ACTW[DIR]};--ag:${AG[DIR]}" role="region" aria-label="Nerdown window, ${narrow ? 640 : 900} wide">
+ ${toolbar(narrow)}<div class="list" role="list">${ROWS.map(r => row(r, narrow)).join("")}</div>
+ <div class="sb"><span>1 downloading, 1 queued, 1 paused, 2 failed, 1 missing</span><span class="sp"></span><b>6.0 MB/s</b></div></div>`;
+}
+function strip(r, o, extra = "") {
+ return `<div class="win strip${DIR === "C" ? " revealing" : ""}" style="--actW:${ACTW[DIR]};--ag:${AG[DIR]}"><div class="list" role="list">${row(r, false, o)}</div>${extra}</div>`;
+}
+function menu() {
+ const it = (g, t, k = "", c = "") => `<div class="mi ${c}" role="menuitem">${icon(g)}<span>${t}</span>${k ? `<span class="k">${k}</span>` : ""}</div>`;
+ return `<div class="menu" role="menu" aria-label="Actions for dataset-v3.zip" style="right:14px;top:56px">
+  ${it("link.badge.plus", "New Link…", "", "hot")}${it("magnifyingglass.circle", "Show in Finder", "⇧⌘R")}${it("link", "Copy Link")}${it("doc.on.doc", "Copy File Path")}
+  <div class="msep"></div>${it("minus.circle", "Remove from List", "⌫")}${it("trash", "Delete…", "", "danger")}</div>`;
+}
+function samples() {
+ const s = [];
+ const hovNote = DIR === "C" ? "Row hover reveals all three slots; the pointer is on Cancel, which tints red." : "The pointer is on Cancel: grey glyph turns red on a soft red fill, tooltip below.";
+ s.push(`<div class="sample"><div class="lbl">Hover (row and Cancel button)</div>${strip(ROWS[0], {rowcls:"hov", hov:"cancel"})}<p class="cap" style="margin-top:34px">${hovNote}</p></div>`);
+ const kfNote = DIR === "C" ? "Tab moved focus into the Done row, which reveals its slots (focus-within); 3 pt accent ring at half strength, tooltip shown at once." : "Tab moved focus to Open: 3 pt accent ring at half strength around the control, tooltip shown at once.";
+ s.push(`<div class="sample"><div class="lbl">Keyboard focus (Open on the Done row)</div>${strip(ROWS[5], {kf:"open", rowcls:"fw"})}<p class="cap" style="margin-top:34px">${kfNote}</p></div>`);
+ s.push(`<div class="sample menu-s"><div class="lbl">More menu open (Failed row, expired link)</div><p class="cap">Items keep words and repeat the row glyphs (macOS 26 menus show symbols). A Done row adds Verify Checksum… (<code>checkmark.seal</code>); a running row ends with Cancel… in red.</p>${strip(ROWS[3], {menu:true, rowcls:"hov"}, menu())}</div>`);
+ return s.join("");
+}
+function legend() {
+ const big = DIR === "C";
+ const head = `<tr><th>Action</th><th>Icon</th><th>SF Symbol imitated</th><th>Tooltip</th><th>Accessible name</th></tr>`;
+ const r = (name, g, tip, acc, isBig) => `<tr><td>${name}</td><td class="g"><span>${icon(g, isBig ? "big" : "")}</span></td><td><code>${g}</code></td><td>${esc(tip)}</td><td>${esc(acc)}</td></tr>`;
+ const grp = t => `<tr class="grp"><td colspan="5">${t}</td></tr>`;
+ const out = [head, grp(DIR === "B" ? "Row primary (text button in this direction; glyph used in the More menu)" : "Row primary")];
+ for (const k of ["pause", "resume", "retry", "open", "redownload", "newlink"]) {
+  const a = ACT[k];
+  out.push(r(a.l, big ? a.gc : a.g, a.tip, accName(k, "{file}"), big));
+ }
+ out.push(grp("Row secondary and More"));
+ for (const k of ["cancel", "del", "reveal", "remove", "more"]) {
+  const a = ACT[k];
+  out.push(r(a.l + (a.danger ? " (destructive)" : ""), a.g, a.tip, accName(k, "{file}")));
+ }
+ out.push(grp("More menu only"));
+ out.push(r("Copy Link", "link", "(menu item, no tooltip)", "Copy Link"));
+ out.push(r("Copy File Path", "doc.on.doc", "(menu item, no tooltip)", "Copy File Path"));
+ out.push(r("Verify Checksum…", "checkmark.seal", "(menu item, no tooltip)", "Verify Checksum…"));
+ out.push(grp("Toolbar"));
+ out.push(r("Add Downloads", "plus", TIP.add, "Add Downloads"));
+ out.push(r("Filter field", "magnifyingglass", TIP.filter, "Filter"));
+ out.push(r(DIR === "B" ? "Pause All (word; glyph if iconised)" : "Pause All", "pause.circle", TIP.pause, "Pause All"));
+ out.push(r(DIR === "B" ? "Resume All (word; glyph if iconised)" : "Resume All", "play.circle", TIP.resume, "Resume All"));
+ out.push(`<tr><td>Clear Finished</td><td class="g"><span style="font-size:11px">Clear</span></td><td>none: kept as a word, as in Safari's Downloads popover</td><td>${esc(TIP.clear)}</td><td>Clear Finished</td></tr>`);
+ if (DIR === "B") out.push(r("Global actions menu (640 only)", "ellipsis.circle", TIP.globals, "Download actions"));
+ out.push(r("Settings", "gearshape", TIP.settings, "Settings"));
+ return out.join("");
+}
+const FOOT = [
+ "Sizes: icon buttons 28 by 28 (hit target over 24), glyph 16 (20 for C's filled circles), toolbar controls 28 tall, B's push button 92 by 24. Every slot has the same width in every row, so columns line up.",
+ "Hover fill on every control (bg3), pressed one step darker, keyboard focus a 3 pt ring of the accent at half strength. Every icon button has a tooltip and an accessible name; state words beside the dot carry meaning, never colour alone.",
+ "Shared glyph choices: Cancel is xmark.circle (Safari stops a download with it) and Remove is minus.circle (System Settings list minus), so the one that deletes a file never shares a shape with the one that keeps it. Show in Finder is magnifyingglass.circle, Safari's reveal glyph, circled so it is not confused with the Filter field's bare magnifier.",
+ "Two tooltips gain the action word so an icon-only button still names itself: Redownload and New Link. The New Link accessible name drops the ellipsis (“New Link for {file}”).",
+];
+function render() {
+ document.getElementById("wide").innerHTML = win(false);
+ document.getElementById("narrow").innerHTML = win(true);
+ document.getElementById("samples").innerHTML = samples();
+ document.getElementById("legend").innerHTML = legend();
+ document.getElementById("foot").innerHTML = FOOT.map(t => `<li>${t}</li>`).join("");
+}
+function theme(dark) {
+ document.body.className = dark ? "dark" : "light";
+ document.getElementById("bd").setAttribute("aria-pressed", dark);
+ document.getElementById("bl").setAttribute("aria-pressed", !dark);
+}
+document.getElementById("bl").onclick = () => theme(false);
+document.getElementById("bd").onclick = () => theme(true);
+theme(window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+render();
+</script>
+</body></html>

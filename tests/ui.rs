@@ -212,18 +212,19 @@ fn buttons_line_up_in_every_state_at_900_and_640() {
         assert!(prim.iter().all(|x| (x - prim[0]).abs() < 0.6), "primary buttons drift at {w}: {prim:?}");
         let more = [x_of(&h, "More actions for a.iso"), x_of(&h, "More actions for e.dmg")];
         assert!((more[0] - more[1]).abs() < 0.6, "more buttons drift: {more:?}");
-        // The secondary slot is right aligned: Cancel, Delete and Show in Finder end at the same x.
-        let ends = if w >= 720.0 {
-            vec![right_of(&h, "Cancel a.iso"), right_of(&h, "Delete d.zip"), right_of(&h, "Show e.dmg in Finder")]
-        } else {
-            vec![right_of(&h, "Cancel a.iso"), right_of(&h, "Delete d.zip"), right_of(&h, "Show e.dmg in Finder")]
-        };
+        // Every row action is a 28 point square icon in one of three slots, 6 points apart, ending 20 from the right edge.
+        let ends = [right_of(&h, "Cancel a.iso"), right_of(&h, "Delete d.zip"), right_of(&h, "Show e.dmg in Finder")];
         assert!(ends.iter().all(|x| (x - ends[0]).abs() < 0.6), "secondary buttons drift at {w}: {ends:?}");
-        // Sizes: 24 tall in rows, primary at least 76 wide.
-        let r = h.get_by_label("Pause a.iso").rect();
-        assert!((r.height() - 24.0).abs() < 0.6 && r.width() >= 76.0, "primary size {r:?}");
-        let cancel = h.get_by_label("Cancel a.iso").rect();
-        assert!(cancel.width() <= r.width() + 0.6 || w < 720.0, "Cancel must not be wider than Pause");
+        for label in ["Pause a.iso", "Cancel a.iso", "More actions for a.iso", "Open e.dmg", "Show e.dmg in Finder", "Retry d.zip", "Delete d.zip"] {
+            let r = h.get_by_label(label).rect();
+            assert!((r.width() - 28.0).abs() < 0.6 && (r.height() - 28.0).abs() < 0.6, "{label} is not 28 x 28: {r:?}");
+        }
+        let (p, s, m) = (h.get_by_label("Pause a.iso").rect(), h.get_by_label("Cancel a.iso").rect(), h.get_by_label("More actions for a.iso").rect());
+        assert!(((s.left() - p.right()) - 6.0).abs() < 0.6 && ((m.left() - s.right()) - 6.0).abs() < 0.6, "slot gaps {p:?} {s:?} {m:?}");
+        assert!((20.0..=30.0).contains(&(w - m.right())), "More ends near the right padding: {m:?}");
+        // Icons are vertically centred on the row: the primary centre is the same distance from each row line.
+        let (y1, y2) = (h.get_by_label("Pause a.iso").rect().center().y, h.get_by_label("Resume b.iso").rect().center().y);
+        assert!(((y2 - y1) - 64.0).abs() < 0.6, "row pitch through the icons {}", y2 - y1);
         cleanup(tag);
     }
 }

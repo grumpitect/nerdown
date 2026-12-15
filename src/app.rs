@@ -3,6 +3,7 @@
 #![allow(deprecated)]
 
 use crate::engine::{self, Gone, Item, Shared, State};
+use crate::icons::{self, Icon};
 use crate::inbox;
 use crate::store::{self, Saved, Settings, Theme};
 use crate::urls::parse_urls;
@@ -838,9 +839,7 @@ impl App {
         let mut actions: Vec<&'static str> = Vec::new();
         ui.horizontal_centered(|ui| {
             ui.add_space(self.toolbar_inset);
-            let add = egui::Button::new(RichText::new("+ Add Downloads…").color(t.onaccent)).fill(t.accent).stroke(Stroke::NONE);
-            let r = ui.add(add);
-            name_node(ctx, &r, egui::accesskit::Role::Button, "Add Downloads…");
+            let r = icon_btn(ui, ctx, &t, vec2(32.0, 28.0), Icon::Plus, IconKind::Accent, "Add Downloads…");
             if r.on_hover_text("Add downloads (⌘N)").clicked() {
                 self.open_add();
             }
@@ -890,45 +889,28 @@ impl App {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(PAD);
-                let g = settings_button(ui, &t, self.settings_open);
-                name_node(ctx, &g, egui::accesskit::Role::Button, "Settings");
+                let g = settings_button(ui, ctx, &t, self.settings_open);
                 if g.on_hover_text("Settings (⌘,)").clicked() {
                     self.settings_open = true;
                 }
-                ui.add_space(12.0 - ui.spacing().item_spacing.x);
-                if narrow {
-                    let m = ui.add_sized([30.0, 28.0], egui::Button::new("").frame(false));
-                    for dx in [-5.0_f32, 0.0, 5.0] {
-                        ui.painter().circle_filled(m.rect.center() + vec2(dx, 0.0), 1.6, t.weak);
-                    }
-                    name_node(ctx, &m, egui::accesskit::Role::Button, "More toolbar actions");
-                    egui::Popup::menu(&m).show(|ui| {
-                        if ui.add_enabled(can_pause, egui::Button::new(&pause_l)).clicked() {
-                            actions.push("pause");
-                        }
-                        if ui.add_enabled(can_resume, egui::Button::new(&resume_l)).clicked() {
-                            actions.push("resume");
-                        }
-                        if ui.add_enabled(can_clear, egui::Button::new(&clear_l)).clicked() {
-                            actions.push("clear");
-                        }
-                        if missing_n >= 2 && ui.button(&redo_l).clicked() {
-                            actions.push("redownload");
-                        }
-                    });
-                } else {
-                    let mut buttons = vec![
-                        (&clear_l, "clear", can_clear, "Remove finished downloads from the list. Files stay on disk."),
-                        (&resume_l, "resume", can_resume, "Resume paused and failed downloads (⇧⌘U)"),
-                        (&pause_l, "pause", can_pause, "Pause active downloads (⇧⌘P)"),
-                    ];
-                    if missing_n >= 2 {
-                        buttons.insert(0, (&redo_l, "redownload", true, "Download every missing file again from its original link"));
-                    }
-                    for (label, tag, on, tip) in buttons {
-                        if ui.add_enabled(on && !empty, egui::Button::new(label)).on_hover_text(tip).clicked() {
-                            actions.push(tag);
-                        }
+                ui.add_space(4.0);
+                // Right to left: Clear stays a word (as in Safari's Downloads), then Resume and Pause as icons.
+                let clear = ui.add_enabled(can_clear && !empty, egui::Button::new("Clear"));
+                name_node(ctx, &clear, egui::accesskit::Role::Button, &clear_l);
+                if clear.on_hover_text("Remove finished downloads from the list. Files stay on disk.").clicked() {
+                    actions.push("clear");
+                }
+                let mut globals = vec![
+                    (&resume_l, "resume", can_resume, Icon::ResumeAll, "Resume paused and failed downloads (⇧⌘U)"),
+                    (&pause_l, "pause", can_pause, Icon::PauseAll, "Pause active downloads (⇧⌘P)"),
+                ];
+                if missing_n >= 2 {
+                    globals.push((&redo_l, "redownload", true, Icon::Redownload, "Download every missing file again from its original link"));
+                }
+                for (label, tag, on, icon, tip) in globals {
+                    let r = ui.add_enabled_ui(on && !empty, |ui| icon_btn(ui, ctx, &t, vec2(32.0, 28.0), icon, IconKind::Bordered, label)).inner;
+                    if r.on_hover_text(tip).clicked() {
+                        actions.push(tag);
                     }
                 }
             });
@@ -1042,7 +1024,8 @@ impl App {
         } else {
             p.circle_filled(dot_c, 4.0, state_col);
         }
-        p.text(Pos2::new(x0 + PAD + 16.0, cy), Align2::LEFT_CENTER, v.status, FontId::proportional(13.0), state_col);
+        // The status is the dot alone; its word is the hover tip (and part of the row's accessible summary).
+        ui.interact(Rect::from_center_size(dot_c, vec2(22.0, 22.0)), egui::Id::new(("dot", it.id)), Sense::hover()).on_hover_text(v.status);
 
         // Name column: name line, bar, detail line, as one block centred in the row.
         let has_bar = v.bar.is_some() || v.unknown_size || matches!(v.dot, Dot::WeakRing);
@@ -1119,67 +1102,26 @@ impl App {
             }
         }
 
-        // Buttons, always visible, at fixed x positions.
-        let by = y0 + (ROW_H - 1.0 - 24.0) / 2.0;
-        let focusable = sel;
-        let sense = if focusable { Sense::click() } else { Sense::CLICK };
-        let btn = |ui: &mut egui::Ui, r: Rect, text: &str, kind: BtnKind, name: String, tip: &str| -> bool {
-            let resp = ui
-                .scope(|ui| {
-                    ui.spacing_mut().button_padding.x = if r.width() < 60.0 { 4.0 } else { 8.0 };
-                    let vis = ui.visuals_mut();
-                    match kind {
-                        BtnKind::Primary => {}
-                        BtnKind::Quiet => {
-                            vis.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
-                            vis.widgets.inactive.bg_stroke = if sel { Stroke::new(1.0, t.bline) } else { Stroke::NONE };
-                            vis.widgets.inactive.fg_stroke.color = t.weak;
-                            vis.widgets.hovered.bg_stroke = if sel { Stroke::new(1.0, t.bline) } else { Stroke::NONE };
-                        }
-                    }
-                    ui.put(r, egui::Button::new(RichText::new(text).size(13.0)).sense(sense).corner_radius(7.0))
-                })
-                .inner;
+        // Buttons, always visible: three 28 point icon slots at fixed x positions, the same on every row.
+        let by = y0 + (ROW_H - 1.0 - 28.0) / 2.0;
+        let file = it.filename.as_str();
+        let slot = |x: f32| Rect::from_min_size(Pos2::new(x0 + x, by), vec2(28.0, 28.0));
+        let (pr, sr, mr) = (slot(g.prim_x), slot(g.sec_x), slot(g.more_x));
+        let press = |ui: &mut egui::Ui, n: u8, r: Rect, icon: Icon, kind: IconKind, danger: bool, name: String, tip: &str, on: bool| -> bool {
+            let resp = ui.interact(r, egui::Id::new(("rowbtn", it.id, n)), Sense::click());
+            paint_icon_btn(ui, t, &resp, r, icon, kind, danger, on, sel);
             name_node(ctx, &resp, egui::accesskit::Role::Button, &name);
             resp.on_hover_text(tip).clicked()
         };
-        let file = it.filename.as_str();
-        // The primary button always sits in the same column, with the same size, as on every other row.
-        let pr = Rect::from_min_size(Pos2::new(x0 + g.prim_x, by), vec2(92.0, 24.0));
-        let pl = v.primary.label();
-        if btn(ui, pr, pl, BtnKind::Primary, v.primary.accessible(file), v.primary.tip()) {
+        if press(ui, 0, pr, act_icon(v.primary), IconKind::Bordered, false, v.primary.accessible(file), v.primary.tip(), false) {
             *act = Some((v.primary, it.id));
         }
-        if let Some(sec) = v.secondary {
-            let (label, bw) = if g.icon_sec {
-                ("", 36.0) // the icon is drawn below: font glyphs sit off the line
-            } else {
-                (sec.label(), if sec == Act::ShowInFinder { 124.0 } else { 92.0 })
-            };
-            let sr = Rect::from_min_size(Pos2::new(x0 + g.sec_r - bw, by), vec2(bw, 24.0));
-            if btn(ui, sr, label, BtnKind::Quiet, sec.accessible(file), sec.tip()) {
-                *act = Some((sec, it.id));
-            }
-            if g.icon_sec {
-                let ink = Stroke::new(1.5, if sel { t.text } else { t.weak });
-                let c = sr.center();
-                let pt = |x: f32, y: f32| c + vec2(x, y);
-                if sec == Act::ShowInFinder {
-                    ui.painter().line_segment([pt(-3.5, 3.5), pt(3.5, -3.5)], ink);
-                    ui.painter().line_segment([pt(-0.5, -3.5), pt(3.5, -3.5)], ink);
-                    ui.painter().line_segment([pt(3.5, -3.5), pt(3.5, 0.5)], ink);
-                } else {
-                    ui.painter().line_segment([pt(-3.5, -3.5), pt(3.5, 3.5)], ink);
-                    ui.painter().line_segment([pt(-3.5, 3.5), pt(3.5, -3.5)], ink);
-                }
-            }
+        if let Some(sec) = v.secondary
+            && press(ui, 1, sr, act_icon(sec), IconKind::Quiet, matches!(sec, Act::Cancel | Act::Delete), sec.accessible(file), sec.tip(), false)
+        {
+            *act = Some((sec, it.id));
         }
-        let mr = Rect::from_min_size(Pos2::new(x0 + g.more_x, by), vec2(30.0, 24.0));
-        let more_name = format!("More actions for {file}");
-        let more_clicked = btn(ui, mr, "", BtnKind::Quiet, more_name, "More actions");
-        for dx in [-5.0_f32, 0.0, 5.0] {
-            ui.painter().circle_filled(mr.center() + vec2(dx, 0.0), 1.6, if sel { t.text } else { t.weak });
-        }
+        let more_clicked = press(ui, 2, mr, Icon::More, IconKind::Quiet, false, format!("More actions for {file}"), "More actions", menu_open);
         if more_clicked {
             self.selected = Some(it.id);
             self.menu = Some((it.id, Pos2::new(mr.right() - 250.0, mr.bottom() + 4.0)));
@@ -1198,7 +1140,7 @@ impl App {
             let (primary, secondary, double, pos) = ctx.input(|i| {
                 (i.pointer.primary_clicked(), i.pointer.secondary_clicked(), i.pointer.button_double_clicked(egui::PointerButton::Primary), i.pointer.interact_pos())
             });
-            let on_button = pos.is_some_and(|p| [pr, mr].iter().any(|b| b.contains(p)) || (v.secondary.is_some() && p.x > x0 + g.sec_r - 124.0 && p.x < x0 + g.sec_r));
+            let on_button = pos.is_some_and(|p| [pr, sr, mr].iter().any(|b| b.contains(p)));
             if (primary || secondary) && !on_button && self.menu.is_none() {
                 self.selected = Some(it.id);
             }
@@ -2123,10 +2065,79 @@ impl App {
 
 // ---------------------------------------------------------------- grid and small helpers
 
-#[derive(Clone, Copy)]
-enum BtnKind {
-    Primary,
+/// The three looks of an icon button: a bordered square (the row primary, toolbar actions), a quiet
+/// one that shows a fill only under the pointer, and the accent fill of Add Downloads.
+#[derive(Clone, Copy, PartialEq)]
+enum IconKind {
+    Bordered,
     Quiet,
+    Accent,
+}
+
+/// The glyph for a row action.
+fn act_icon(a: Act) -> Icon {
+    match a {
+        Act::Pause => Icon::Pause,
+        Act::Resume => Icon::Play,
+        Act::Retry => Icon::Retry,
+        Act::Open => Icon::Open,
+        Act::Cancel => Icon::Cancel,
+        Act::Delete => Icon::Trash,
+        Act::ShowInFinder => Icon::Reveal,
+        Act::Redownload => Icon::Redownload,
+        Act::Remove => Icon::Remove,
+        Act::NewLink => Icon::NewLink,
+    }
+}
+
+/// Paint one icon button over `rect` for the response `r`. Hover and press fill, a focus ring, a soft red
+/// for destructive glyphs under the pointer or focus, and a dimmed look when disabled.
+fn paint_icon_btn(ui: &egui::Ui, t: &Tok, r: &egui::Response, rect: Rect, icon: Icon, kind: IconKind, danger: bool, on: bool, row_selected: bool) {
+    let enabled = ui.is_enabled();
+    let hot = enabled && (r.hovered() || r.has_focus());
+    let down = enabled && r.is_pointer_button_down_on();
+    let danger_hot = danger && hot;
+    let fill = match kind {
+        _ if danger_hot => t.fail_soft,
+        IconKind::Accent if down => t.accent.gamma_multiply(0.8),
+        IconKind::Accent if hot => t.accent.lerp_to_gamma(Color32::WHITE, 0.12),
+        IconKind::Accent => t.accent,
+        IconKind::Bordered if down => t.line,
+        IconKind::Bordered if hot => t.bg3,
+        IconKind::Bordered => t.btn,
+        IconKind::Quiet if down || on => t.line,
+        IconKind::Quiet if hot => t.bg3,
+        IconKind::Quiet => Color32::TRANSPARENT,
+    };
+    let mut ink = match kind {
+        _ if danger_hot => t.fail_ink,
+        IconKind::Accent => t.onaccent,
+        IconKind::Bordered => t.text,
+        IconKind::Quiet if hot || on || row_selected => t.text,
+        IconKind::Quiet => t.weak,
+    };
+    let mut border = if kind == IconKind::Bordered { Stroke::new(1.0, t.bline) } else { Stroke::NONE };
+    if !enabled {
+        ink = ink.gamma_multiply(0.4);
+        border.color = border.color.gamma_multiply(0.4);
+    }
+    let p = ui.painter();
+    p.rect_filled(rect, 6.0, fill);
+    if border.width > 0.0 {
+        p.rect_stroke(rect, 6.0, border, egui::StrokeKind::Inside);
+    }
+    if r.has_focus() {
+        p.rect_stroke(rect.expand(2.0), 8.0, Stroke::new(2.0, t.accent.gamma_multiply(0.55)), egui::StrokeKind::Outside);
+    }
+    icons::draw(p, rect.center(), icons::glyph_size(rect.size()), icon, ink);
+}
+
+/// An icon button laid out by `ui` (the toolbar). Returns its response; the caller names it for screen readers.
+fn icon_btn(ui: &mut egui::Ui, ctx: &egui::Context, t: &Tok, size: egui::Vec2, icon: Icon, kind: IconKind, name: &str) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    paint_icon_btn(ui, t, &resp, rect, icon, kind, false, false, false);
+    name_node(ctx, &resp, egui::accesskit::Role::Button, name);
+    resp
 }
 
 /// Column positions for one list width, shared by every row (spec section 7). All x values
@@ -2135,28 +2146,25 @@ struct Grid {
     w: f32,
     /// Below 860: the size column folds into the detail line.
     fold: bool,
-    /// Below 720: the secondary button is a 36 point icon.
-    icon_sec: bool,
     name_x: f32,
     name_w: f32,
     size_r: f32,
+    /// Left edges of the three 28 point icon slots (primary, secondary, More), 6 points apart.
     prim_x: f32,
-    sec_r: f32,
+    sec_x: f32,
     more_x: f32,
 }
 
 impl Grid {
     fn new(w: f32) -> Grid {
-        let icon_sec = w < 720.0;
         let fold = w < 860.0;
-        let gap = if w < 680.0 { 12.0 } else { 16.0 };
-        let more_x = w - 50.0;
-        let sec_r = w - 62.0;
-        let sec_w = if icon_sec { 36.0 } else { 124.0 };
-        let prim_x = sec_r - sec_w - 12.0 - 92.0;
-        let name_x = PAD + 104.0 + gap;
-        let (size_r, name_r) = if fold { (0.0, prim_x - 12.0) } else { (prim_x - 16.0, prim_x - 16.0 - 148.0 - 16.0) };
-        Grid { w, fold, icon_sec, name_x, name_w: (name_r - name_x).max(60.0), size_r, prim_x, sec_r, more_x }
+        let more_x = w - PAD - 28.0;
+        let sec_x = more_x - 6.0 - 28.0;
+        let prim_x = sec_x - 6.0 - 28.0;
+        // The status is a dot only, so the name starts right after it.
+        let name_x = PAD + 26.0;
+        let (size_r, name_r) = if fold { (0.0, prim_x - 16.0) } else { (prim_x - 20.0, prim_x - 20.0 - 148.0 - 16.0) };
+        Grid { w, fold, name_x, name_w: (name_r - name_x).max(60.0), size_r, prim_x, sec_x, more_x }
     }
 }
 
@@ -2224,35 +2232,11 @@ fn segmented<T: PartialEq + Copy>(ctx: &egui::Context, ui: &mut egui::Ui, t: &To
     changed
 }
 
-/// The Settings button: two sliders drawn as lines with ring knobs (24 unit grid, shown at 18 pt),
-/// a 30 pt quiet button with a 7 pt radius. Hover fills with bg3, pressed or open with line.
-fn settings_button(ui: &mut egui::Ui, t: &Tok, open: bool) -> egui::Response {
+/// The Settings button: the gear macOS itself uses, 28 points, quiet, filled while Settings is open.
+fn settings_button(ui: &mut egui::Ui, ctx: &egui::Context, t: &Tok, open: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::click());
-    let down = resp.is_pointer_button_down_on();
-    let fill = if open || down { Some(t.line) } else if resp.hovered() { Some(t.bg3) } else { None };
-    if let Some(f) = fill {
-        ui.painter().rect_filled(rect, 7.0, f);
-    }
-    if resp.has_focus() {
-        ui.painter().rect_stroke(rect.expand(2.0), 9.0, Stroke::new(2.0, t.accent), egui::StrokeKind::Outside);
-    }
-    let ink = if open || down || resp.hovered() { t.text } else { t.weak };
-    let k = 18.0 / 24.0;
-    let o = rect.center() - vec2(9.0, 9.0);
-    let pt = |x: f32, y: f32| Pos2::new(o.x + x * k, o.y + y * k);
-    let stroke = Stroke::new(1.5, ink);
-    let p = ui.painter();
-    let line = |a: Pos2, b: Pos2| {
-        p.line_segment([a, b], stroke);
-        p.circle_filled(a, 0.75, ink);
-        p.circle_filled(b, 0.75, ink);
-    };
-    line(pt(4.0, 8.0), pt(12.0, 8.0));
-    line(pt(18.0, 8.0), pt(20.0, 8.0));
-    p.circle_stroke(pt(15.0, 8.0), 3.0 * k, stroke);
-    line(pt(4.0, 16.0), pt(6.0, 16.0));
-    line(pt(12.0, 16.0), pt(20.0, 16.0));
-    p.circle_stroke(pt(9.0, 16.0), 3.0 * k, stroke);
+    paint_icon_btn(ui, t, &resp, rect, Icon::Gear, IconKind::Quiet, false, open, false);
+    name_node(ctx, &resp, egui::accesskit::Role::Button, "Settings");
     resp
 }
 
