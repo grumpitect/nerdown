@@ -176,6 +176,8 @@ pub struct RowView {
     pub unknown_size: bool,
     /// Detail line is a problem message (drawn in the state colour).
     pub problem: bool,
+    /// Detail line is a warning (drawn in the paused colour), such as a full disk.
+    pub warn: bool,
     pub percent: Option<u32>,
 }
 
@@ -252,6 +254,7 @@ pub fn describe(it: &Item, now: Instant, narrow: bool) -> RowView {
         bar: frac,
         unknown_size: false,
         problem: false,
+        warn: false,
         percent,
     };
     let progress_size = |v: &mut RowView| match known {
@@ -316,6 +319,11 @@ pub fn describe(it: &Item, now: Instant, narrow: bool) -> RowView {
                 Some(t) => format!("{} of {}", fmt_bytes(it.downloaded as f64), fmt_bytes(t as f64)),
                 None => fmt_bytes(it.downloaded as f64),
             };
+            if let Some(n) = it.need_space {
+                v.warn = true;
+                let free = fmt_bytes(n as f64);
+                v.detail = if narrow { format!("Disk full. Free {free}, then Resume.") } else { format!("Not enough disk space. Free {free} to resume.") };
+            }
             progress_size(&mut v);
         }
         State::Failed(e) => {
@@ -356,6 +364,18 @@ pub fn describe(it: &Item, now: Instant, narrow: bool) -> RowView {
         v.detail = format!("{} · {n}", v.detail);
     }
     v
+}
+
+/// A small grey tag for files that install or run software.
+pub fn risk_tag(name: &str) -> Option<&'static str> {
+    let lower = name.to_lowercase();
+    if lower.ends_with(".dmg") || lower.ends_with(".pkg") || lower.ends_with(".mpkg") {
+        Some("installer")
+    } else if lower.ends_with(".app") || lower.ends_with(".command") || lower.ends_with(".app.zip") {
+        Some("app")
+    } else {
+        None
+    }
 }
 
 /// The one label a screen reader gets for a row (and the tests look for).
@@ -570,6 +590,19 @@ mod tests {
         d.downloaded = 132_400_000;
         let v = describe(&d, Instant::now(), false);
         assert_eq!((v.primary, v.secondary, v.bar), (Act::Open, Some(Act::ShowInFinder), None));
+    }
+
+    #[test]
+    fn installers_get_a_tag_and_a_full_disk_reads_plainly() {
+        assert_eq!(risk_tag("Firefox 133.0.dmg"), Some("installer"));
+        assert_eq!(risk_tag("tool.PKG"), Some("installer"));
+        assert_eq!(risk_tag("run.command"), Some("app"));
+        assert_eq!(risk_tag("movie.mkv"), None);
+        let mut p = item("big.iso", State::Paused);
+        p.need_space = Some(1_200_000_000);
+        let v = describe(&p, Instant::now(), false);
+        assert!(v.warn && v.detail == "Not enough disk space. Free 1.2 GB to resume.", "{}", v.detail);
+        assert_eq!(describe(&p, Instant::now(), true).detail, "Disk full. Free 1.2 GB, then Resume.");
     }
 
     #[test]

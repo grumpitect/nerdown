@@ -21,10 +21,19 @@ pub fn parse_urls(text: &str) -> Option<Vec<Url>> {
     if out.is_empty() { None } else { Some(out) }
 }
 
+/// Invisible characters that make a name lie about itself: the right to left override
+/// (U+202E turns "cod.exe" into "exe.doc"), the other bidi controls, zero width space,
+/// word joiner and the byte order mark. The zero width non-joiner and joiner stay: Persian
+/// and Arabic words need them.
+pub fn is_deceptive(c: char) -> bool {
+    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200B}' | '\u{2060}' | '\u{FEFF}')
+}
+
 /// Make a string safe to use as a single file name.
 pub fn sanitize_filename(name: &str) -> String {
     let cleaned: String = name
         .chars()
+        .filter(|c| !is_deceptive(*c))
         .map(|c| if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') { '_' } else { c })
         .collect();
     let cleaned = cleaned.trim().trim_start_matches('.').trim().to_string();
@@ -83,6 +92,13 @@ pub fn filename_from_disposition(value: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn deceptive_characters_are_removed_but_persian_joiners_stay() {
+        assert_eq!(super::sanitize_filename("report\u{202E}fdp.exe"), "reportfdp.exe");
+        assert_eq!(super::sanitize_filename("a\u{200B}b\u{FEFF}.zip"), "ab.zip");
+        assert_eq!(super::sanitize_filename("می\u{200C}خواهم.pdf"), "می\u{200C}خواهم.pdf");
+    }
+
     use super::*;
 
     #[test]

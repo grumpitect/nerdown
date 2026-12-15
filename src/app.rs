@@ -157,6 +157,12 @@ pub struct Env {
     pub run_workers: bool,
     /// Take jobs from the browser inbox.
     pub read_inbox: bool,
+    /// Tell the user about a finished or failed download (title, body).
+    pub notify: Box<dyn Fn(&str, &str) + Send + Sync>,
+    /// Number on the Dock icon.
+    pub badge: Box<dyn Fn(usize) + Send + Sync>,
+    /// Really hold the Mac awake (a helper process); tests only look at `awake_wanted`.
+    pub hold_awake: bool,
 }
 
 impl Env {
@@ -168,6 +174,9 @@ impl Env {
             pick_folder: Box::new(|dir| rfd::FileDialog::new().set_directory(dir).pick_folder()),
             run_workers: true,
             read_inbox: true,
+            notify: Box::new(crate::platform::notify),
+            badge: Box::new(crate::platform::set_badge),
+            hold_awake: true,
         }
     }
 
@@ -180,6 +189,9 @@ impl Env {
             pick_folder: Box::new(|_| None),
             run_workers: false,
             read_inbox: false,
+            notify: Box::new(|_, _| {}),
+            badge: Box::new(|_| {}),
+            hold_awake: false,
         }
     }
 }
@@ -223,6 +235,10 @@ pub struct App {
     quit_confirm: bool,
     /// The user said Quit: let the close go through.
     quit_now: bool,
+    awake: Option<crate::platform::AwakeLock>,
+    /// Ids already reported as finished or failed (None until the first look, so old rows stay quiet).
+    reported: Option<std::collections::HashSet<(u64, bool)>>,
+    badge_shown: usize,
 }
 
 fn dark_of(ui: &egui::Ui) -> bool {
@@ -267,6 +283,9 @@ impl App {
             scroll_to: None,
             quit_confirm: false,
             quit_now: false,
+            awake: None,
+            reported: None,
+            badge_shown: 0,
         };
         apply_style(ctx);
         app.apply_theme(ctx);
@@ -290,6 +309,13 @@ impl App {
 
     pub fn items(&self) -> Vec<Item> {
         self.entries.iter().map(|e| e.item.lock().unwrap().clone()).collect()
+    }
+
+    /// For tests: set a row's state directly, as a worker thread would.
+    pub fn set_item_state(&mut self, id: u64, state: State) {
+        if let Some(e) = self.entries.iter().find(|e| e.item.lock().unwrap().id == id) {
+            e.item.lock().unwrap().state = state;
+        }
     }
 
     pub fn settings(&self) -> &Settings {
@@ -443,6 +469,7 @@ impl App {
             // A manual resume or retry starts the automatic retries over, with no wait.
             it.retries = 0;
             it.retry_at = None;
+            it.need_space = None;
             it.state = state;
         }
     }
@@ -800,8 +827,19 @@ impl App {
         let block_h = if it.state == State::Done { 20.0 + 4.0 + 17.0 } else { 20.0 + 7.0 + 4.0 + 6.0 + 17.0 };
         let top = y0 + ((ROW_H - 1.0) - block_h) / 2.0;
         let nx = x0 + g.name_x;
-        let name = self.cut_name(ui, &it.filename, g.name_w);
-        p.text(Pos2::new(nx, top + 10.0), Align2::LEFT_CENTER, &name, FontId::proportional(14.0), t.text);
+        let tag = view::risk_tag(&it.filename);
+        let tag_w = tag.map_or(0.0, |tg| p.layout_no_wrap(tg.to_string(), FontId::proportional(11.5), t.weak).size().x + 16.0 + 8.0);
+        let name = self.cut_name(ui, &it.filename, g.name_w - tag_w);
+        let name_galley = p.layout_no_wrap(name.clone(), FontId::proportional(14.0), t.text);
+        let name_end = nx + name_galley.size().x;
+        p.galley(Pos2::new(nx, top + 10.0 - name_galley.size().y / 2.0), name_galley, t.text);
+        if let Some(tg) = tag {
+            let g2 = p.layout_no_wrap(tg.to_string(), FontId::proportional(11.5), t.weak);
+            let cr = Rect::from_min_size(Pos2::new(name_end + 8.0, top + 10.0 - 9.0), vec2(g2.size().x + 16.0, 18.0));
+            p.rect_filled(cr, 9.0, t.bg3);
+            p.galley(Pos2::new(cr.left() + 8.0, cr.center().y - g2.size().y / 2.0), g2, t.weak);
+            ui.interact(cr, egui::Id::new(("tag", it.id)), Sense::hover()).on_hover_text("Installs or runs software. Check where it came from before opening.");
+        }
         let mut dy = top + 20.0;
         if it.state == State::Done {
             dy += 4.0;
@@ -830,6 +868,7 @@ impl App {
         let dfont = FontId::proportional(12.5);
         let dcol = match (&it.state, v.problem) {
             (State::Failed(_), _) => t.fail,
+            _ if v.warn => t.paused,
             _ => t.weak,
         };
         let detail = {
@@ -1136,6 +1175,8 @@ impl App {
             });
             ui.checkbox(&mut self.settings.read_clipboard_on_add, "Fill in links from the clipboard when adding");
             ui.checkbox(&mut self.settings.resume_on_start, "Resume unfinished downloads at start");
+            ui.checkbox(&mut self.settings.notify_on_finish, "Notify me when a download finishes");
+            ui.checkbox(&mut self.settings.keep_awake, "Keep the Mac awake while downloading");
             ui.horizontal(|ui| {
                 ui.label("Theme");
                 for (th, name) in [(Theme::System, "System"), (Theme::Light, "Light"), (Theme::Dark, "Dark")] {
@@ -1268,6 +1309,47 @@ impl App {
         }
     }
 
+    // ------------------------------------------------------------ keep awake, notifications, badge
+
+    /// The Mac should stay awake: the setting is on and something is downloading.
+    pub fn awake_wanted(&self) -> bool {
+        self.settings.keep_awake && self.entries.iter().any(|e| e.item.lock().unwrap().state == State::Downloading)
+    }
+
+    fn update_awake(&mut self) {
+        let want = self.awake_wanted() && self.env.hold_awake;
+        if want && self.awake.is_none() {
+            self.awake = crate::platform::AwakeLock::take();
+        } else if !want && self.awake.is_some() {
+            self.awake = None;
+        }
+    }
+
+    /// Notify about downloads that finished or failed since the last look, and keep the Dock
+    /// badge at the number of active downloads. Runs on the main thread (the badge needs it).
+    fn watch_states(&mut self) {
+        let items = self.items();
+        let now: std::collections::HashSet<(u64, bool)> =
+            items.iter().filter_map(|i| match i.state { State::Done => Some((i.id, true)), State::Failed(_) => Some((i.id, false)), _ => None }).collect();
+        if let Some(prev) = &self.reported {
+            if self.settings.notify_on_finish {
+                for it in items.iter().filter(|i| now.contains(&(i.id, matches!(i.state, State::Done))) && !prev.contains(&(i.id, matches!(i.state, State::Done)))) {
+                    match &it.state {
+                        State::Done => (self.env.notify)("Download finished", &format!("{}, {}", it.filename, view::fmt_bytes(it.downloaded as f64))),
+                        State::Failed(e) => (self.env.notify)("Download failed", &format!("{}. {}", it.filename, view::failure(e, false))),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        self.reported = Some(now);
+        let active = Counts::of(items.iter()).active();
+        if active != self.badge_shown {
+            self.badge_shown = active;
+            (self.env.badge)(active);
+        }
+    }
+
     // ------------------------------------------------------------ menu bar and quitting
 
     /// Downloads that would be interrupted by quitting.
@@ -1373,6 +1455,7 @@ impl App {
             });
         }
         self.menu_actions(ctx);
+        self.watch_states();
         self.close_request(ctx);
         self.shortcuts(ctx);
         self.read_inbox();
@@ -1430,13 +1513,23 @@ impl App {
         // Painted text has no accessibility node of its own, so each piece gets one.
         let lresp = ui.interact(lr, egui::Id::new("status_left"), Sense::hover());
         name_node(&ui.ctx().clone(), &lresp, egui::accesskit::Role::Label, &left);
+        let mut right = r.right() - PAD;
         if counts.downloading > 0 {
             let sp = view::fmt_speed(counts.speed);
             let g = ui.painter().layout_no_wrap(sp.clone(), FontId::monospace(12.5), t.text);
-            let sr = Rect::from_min_size(Pos2::new(r.right() - PAD - g.size().x, cy - g.size().y / 2.0), g.size());
+            let sr = Rect::from_min_size(Pos2::new(right - g.size().x, cy - g.size().y / 2.0), g.size());
+            right = sr.left() - 16.0;
             ui.painter().galley(sr.min, g, t.text);
             let sresp = ui.interact(sr, egui::Id::new("status_speed"), Sense::hover());
             name_node(&ui.ctx().clone(), &sresp, egui::accesskit::Role::Label, &format!("Total speed {sp}"));
+        }
+        if self.awake_wanted() && !short {
+            let g = ui.painter().layout_no_wrap("☀ Keeping Mac awake".to_string(), FontId::proportional(12.5), t.weak);
+            let ar = Rect::from_min_size(Pos2::new(right - g.size().x, cy - g.size().y / 2.0), g.size());
+            ui.painter().galley(ar.min, g, t.weak);
+            let aresp = ui.interact(ar, egui::Id::new("status_awake"), Sense::hover());
+            name_node(&ui.ctx().clone(), &aresp, egui::accesskit::Role::Label, "Keeping Mac awake");
+            aresp.on_hover_text("nerdload is keeping your Mac awake while it downloads. Turn this off in Settings.");
         }
     }
 
@@ -1454,6 +1547,7 @@ impl App {
         let before = self.entries.len();
         self.read_inbox();
         self.schedule(ctx);
+        self.update_awake();
         self.save_on_change();
         self.save_if_changed(false);
         if self.entries.len() != before {
@@ -1554,6 +1648,7 @@ impl eframe::App for Shell {
 pub fn start(cc: &eframe::CreationContext<'_>) -> Box<dyn eframe::App> {
     let mut app = App::new(&cc.egui_ctx);
     app.toolbar_inset = 92.0;
+    crate::platform::init_notifications();
     let menu_ctx = cc.egui_ctx.clone();
     let menu = crate::menu::install(move || menu_ctx.request_repaint());
     std::mem::forget(menu); // the menu lives as long as the process

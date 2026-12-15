@@ -328,3 +328,10 @@ The window follows docs/mockups/option-a-spec.md (sections 2 to 15, 18, 19). Whe
   "close hides the window" is not built: a hidden window cannot be reopened from the Dock until an objc2 reopen hook is
   proven, which is worse than quit-and-resume.
 - Checked in an isolated bundle: menu titles appear, Quit asks, Quit saves the list and exits.
+
+## Phase 2: safety (2026-12-15)
+- Finished files get `com.apple.quarantine` and `kMDItemWhereFroms` (xattr), so Gatekeeper treats them like browser downloads.
+- Names lose invisible tricks (bidi overrides, zero width space, BOM); Persian ZWNJ and ZWJ stay. Installers and apps get a grey tag.
+- Disk space: below the file size plus 64 MB the download pauses (not fails) and the row says how much to free.
+- Keep-awake uses `caffeinate -i -w <our pid>` while something downloads (setting, default on); status bar shows it.
+- Notifications need the installed bundle (no-op in `cargo run`); rows already done at launch stay quiet. Dock badge = active count.

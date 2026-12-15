@@ -19,6 +19,10 @@ pub struct Settings {
     pub read_clipboard_on_add: bool,
     pub resume_on_start: bool,
     pub theme: Theme,
+    /// Tell me when a download finishes or fails.
+    pub notify_on_finish: bool,
+    /// Keep the Mac awake while downloading.
+    pub keep_awake: bool,
 }
 
 impl Default for Settings {
@@ -29,6 +33,8 @@ impl Default for Settings {
             read_clipboard_on_add: true,
             resume_on_start: true,
             theme: Theme::System,
+            notify_on_finish: true,
+            keep_awake: true,
         }
     }
 }

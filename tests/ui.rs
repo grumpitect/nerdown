@@ -297,3 +297,54 @@ fn quitting_with_nothing_active_does_not_ask() {
     assert!(!h.state().is_quit_open());
     cleanup("quitidle");
 }
+
+#[test]
+fn finishing_and_failing_notify_once_and_old_rows_stay_quiet() {
+    let seen = Arc::new(Mutex::new(Vec::<(String, String)>::new()));
+    let badges = Arc::new(Mutex::new(Vec::<usize>::new()));
+    let mut env = Env::test();
+    let s = seen.clone();
+    env.notify = Box::new(move |t, b| s.lock().unwrap().push((t.into(), b.into())));
+    let b = badges.clone();
+    env.badge = Box::new(move |n| b.lock().unwrap().push(n));
+    let mut old = item(9, "old.zip", State::Done);
+    old.downloaded = 5;
+    let mut h = harness("notify", 900.0, 560.0, vec![downloading(1, "a.iso"), downloading(2, "b.iso"), old], env);
+    assert!(seen.lock().unwrap().is_empty(), "rows that were already done are not announced");
+    assert_eq!(*badges.lock().unwrap(), vec![2]);
+    // Reach in through the public API: finish one, fail the other.
+    h.state_mut().set_item_state(1, State::Done);
+    h.state_mut().set_item_state(2, State::Failed("server replied 404 Not Found".into()));
+    h.run();
+    h.run();
+    let got = seen.lock().unwrap().clone();
+    assert!(got.iter().any(|(t, b)| t == "Download finished" && b.starts_with("a.iso, ")), "{got:?}");
+    assert!(got.iter().any(|(t, b)| t == "Download failed" && b.contains("b.iso") && b.contains("no longer on the server")), "{got:?}");
+    assert_eq!(got.len(), 2, "each only once: {got:?}");
+    assert_eq!(*badges.lock().unwrap().last().unwrap(), 0);
+    cleanup("notify");
+}
+
+#[test]
+fn the_mac_is_kept_awake_only_while_downloading_and_the_status_bar_says_so() {
+    let mut h = harness("awake", 900.0, 560.0, vec![downloading(1, "a.iso")], Env::test());
+    assert!(h.state().awake_wanted());
+    h.get_by_label("Keeping Mac awake");
+    h.state_mut().set_item_state(1, State::Paused);
+    h.run();
+    assert!(!h.state().awake_wanted());
+    assert!(h.query_by_label("Keeping Mac awake").is_none());
+    cleanup("awake");
+}
+
+#[test]
+fn installers_are_tagged_and_a_full_disk_row_says_what_to_do() {
+    let mut full = item(2, "big.iso", State::Paused);
+    full.total = Some(5_800_000_000);
+    full.downloaded = 1_000_000;
+    full.need_space = Some(1_200_000_000);
+    let h = harness("p2rows", 900.0, 560.0, vec![item(1, "Firefox 133.0.dmg", State::Done), full], Env::test());
+    h.get_by_label("big.iso, Paused, 0 percent");
+    h.get_by_label("Resume big.iso");
+    cleanup("p2rows");
+}

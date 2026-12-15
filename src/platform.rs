@@ -1,0 +1,83 @@
+//! The few things that need macOS itself: notifications, the Dock badge, keeping the Mac
+//! awake. Everything is a no-op outside an installed app bundle, so `cargo run` and tests
+//! never touch the real system.
+
+use std::process::{Child, Command};
+
+/// True when running from inside an .app bundle (notifications need one).
+pub fn in_bundle() -> bool {
+    std::env::current_exe().map(|p| p.to_string_lossy().contains(".app/Contents/MacOS/")).unwrap_or(false)
+}
+
+/// Ask for notification permission once, at start.
+#[cfg(target_os = "macos")]
+pub fn init_notifications() {
+    use block2::RcBlock;
+    use objc2::runtime::Bool;
+    use objc2_foundation::NSError;
+    use objc2_user_notifications::{UNAuthorizationOptions, UNUserNotificationCenter};
+    if !in_bundle() {
+        return;
+    }
+    let center = UNUserNotificationCenter::currentNotificationCenter();
+    let done = RcBlock::new(|_granted: Bool, _err: *mut NSError| {});
+    center.requestAuthorizationWithOptions_completionHandler(UNAuthorizationOptions::Alert | UNAuthorizationOptions::Badge, &done);
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn init_notifications() {}
+
+/// Show a notification (title and body). Silent when not in a bundle or not allowed.
+#[cfg(target_os = "macos")]
+pub fn notify(title: &str, body: &str) {
+    use objc2::rc::Retained;
+    use objc2_foundation::NSString;
+    use objc2_user_notifications::{UNMutableNotificationContent, UNNotificationRequest, UNUserNotificationCenter};
+    if !in_bundle() {
+        return;
+    }
+    let content = UNMutableNotificationContent::new();
+    content.setTitle(&NSString::from_str(title));
+    content.setBody(&NSString::from_str(body));
+    let id = NSString::from_str(&format!("nerdload-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
+    let req: Retained<UNNotificationRequest> = UNNotificationRequest::requestWithIdentifier_content_trigger(&id, &content, None);
+    UNUserNotificationCenter::currentNotificationCenter().addNotificationRequest_withCompletionHandler(&req, None);
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn notify(_title: &str, _body: &str) {}
+
+/// The number on the Dock icon; 0 clears it. Must run on the main thread.
+#[cfg(target_os = "macos")]
+pub fn set_badge(n: usize) {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSApplication;
+    use objc2_foundation::NSString;
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let tile = NSApplication::sharedApplication(mtm).dockTile();
+    if n == 0 {
+        tile.setBadgeLabel(None);
+    } else {
+        tile.setBadgeLabel(Some(&NSString::from_str(&n.to_string())));
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn set_badge(_n: usize) {}
+
+/// Holds the Mac awake (idle sleep only; the screen may still turn off) while it lives.
+pub struct AwakeLock(Child);
+
+impl AwakeLock {
+    /// Uses the system's own `caffeinate`, tied to this process so it ends if we crash.
+    pub fn take() -> Option<AwakeLock> {
+        Command::new("/usr/bin/caffeinate").arg("-i").arg("-w").arg(std::process::id().to_string()).spawn().ok().map(AwakeLock)
+    }
+}
+
+impl Drop for AwakeLock {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}

@@ -47,6 +47,12 @@ pub struct Item {
     pub finished_at: Option<u64>,
     #[serde(skip)]
     pub speed: f64,
+    /// Set when the download paused because the disk is full: how many more bytes it needs.
+    #[serde(skip)]
+    pub need_space: Option<u64>,
+    /// Tests only: insist on this much more free space, to fake a full disk.
+    #[serde(skip)]
+    pub extra_free_required: u64,
     /// When a download that lost its connection may start again, and how many times it did.
     /// It waits as Queued, so it does not hold a download slot.
     #[serde(skip)]
@@ -75,6 +81,8 @@ impl Item {
             user_agent: None,
             finished_at: None,
             speed: 0.0,
+            need_space: None,
+            extra_free_required: 0,
             retry_at: None,
             retries: 0,
             note: None,
@@ -92,6 +100,9 @@ pub type Shared = Arc<Mutex<Item>>;
 
 /// Longest wait for the server (headers, or the next chunk of body). The blocking
 /// client applies this to each operation, not to the whole transfer.
+/// Keep this much free beyond the file itself; below it a download pauses instead of failing.
+pub const MIN_FREE: u64 = 64 * 1024 * 1024;
+
 pub const STALL_TIMEOUT: Duration = Duration::from_secs(30);
 
 fn client(stall: Duration) -> Result<Client, String> {
@@ -129,6 +140,10 @@ pub fn run_with(item: Shared, stop: Arc<AtomicBool>, delays: &[u64], stall: Dura
         }
         Ok(false) => {} // stopped by the user; the caller already set the state
         Err(_) if stopped => {}
+        Err(e) if e.starts_with("disk full: ") => {
+            it.need_space = e[11..].parse().ok().or(Some(MIN_FREE));
+            it.state = State::Paused;
+        }
         Err(e) if is_transient(&e) && (it.retries as usize) < delays.len() => {
             let wait = delays[it.retries as usize];
             it.retries += 1;
@@ -255,6 +270,13 @@ fn download(item: &Shared, stop: &AtomicBool, stall: Duration) -> Result<bool, S
             it.downloaded = start;
         }
         let part = item.lock().unwrap().part_path();
+        // Not enough room: pause with a plain message instead of failing half way.
+        if let Some(free) = crate::safety::free_space(&dir) {
+            let need = total.map_or(0, |t| t.saturating_sub(start)) + MIN_FREE + item.lock().unwrap().extra_free_required;
+            if free < need {
+                return Err(format!("disk full: {}", need - free));
+            }
+        }
 
         let mut file = if resumed {
             OpenOptions::new().append(true).open(&part)
@@ -305,8 +327,15 @@ fn stream(
             file.sync_data().ok();
             return Ok(true);
         }
-        file.write_all(&buf[..n]).map_err(|e| format!("write failed: {e}"))?;
+        if let Err(e) = file.write_all(&buf[..n]) {
+            return Err(if e.raw_os_error() == Some(28) { format!("disk full: {MIN_FREE}") } else { format!("write failed: {e}") });
+        }
         if last_sync.elapsed() >= Duration::from_secs(5) {
+            let dir = item.lock().unwrap().dir.clone();
+            if crate::safety::free_space(&dir).is_some_and(|f| f < MIN_FREE / 2) {
+                file.sync_data().ok();
+                return Err(format!("disk full: {}", MIN_FREE / 2));
+            }
             // Keep the bytes on disk even if the machine loses power.
             file.sync_data().ok();
             last_sync = Instant::now();
@@ -332,6 +361,7 @@ fn finish(item: &Shared, part: &Path) -> Result<(), String> {
     let mut it = item.lock().unwrap();
     let dest = unique_path(&it.dir, &it.filename);
     fs::rename(part, &dest).map_err(|e| format!("cannot finalize file: {e}"))?;
+    crate::safety::mark_downloaded(&dest, &it.url, it.referer.as_deref());
     if let Some(n) = dest.file_name() {
         it.filename = n.to_string_lossy().into_owned();
     }

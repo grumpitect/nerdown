@@ -236,3 +236,33 @@ fn resume_restarts_when_total_size_changed() {
     assert_eq!(got, body(), "old bytes must not be spliced into the new file");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn finished_file_is_quarantined_and_remembers_where_it_came_from() {
+    let dir = tmpdir("quarantine");
+    let it = item(serve(true), &dir);
+    run(it.clone(), Arc::new(AtomicBool::new(false)));
+    let f = dir.join("f.bin");
+    let q = xattr::get(&f, "com.apple.quarantine").unwrap().expect("quarantine flag");
+    assert!(String::from_utf8_lossy(&q).starts_with("0083;") && String::from_utf8_lossy(&q).contains("nerdload"));
+    let from = xattr::get(&f, "com.apple.metadata:kMDItemWhereFroms").unwrap().expect("where from");
+    let urls: Vec<String> = plist::from_bytes(&from).unwrap();
+    assert!(urls[0].starts_with("http://127.0.0.1:") && urls[0].ends_with("/f.bin"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_full_disk_pauses_the_download_instead_of_failing_it() {
+    let dir = tmpdir("diskfull");
+    let it = item(serve(true), &dir);
+    // Insist on far more free space than any disk has.
+    it.lock().unwrap().extra_free_required = u64::MAX / 4;
+    run(it.clone(), Arc::new(AtomicBool::new(false)));
+    let g = it.lock().unwrap();
+    assert_eq!(g.state, State::Paused, "must pause, not fail");
+    assert!(g.need_space.unwrap() > 1_000_000_000);
+    assert!(!dir.join("f.bin").exists());
+    drop(g);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
