@@ -20,6 +20,7 @@ cargo build --release
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp target/release/nerdload target/release/nerdload-host "$APP/Contents/MacOS/"
+cp assets/nerdload.icns "$APP/Contents/Resources/nerdload.icns"
 cp -R extension "$APP/Contents/Resources/chrome-extension"
 rm -f "$APP/Contents/Resources/chrome-extension/ID"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
@@ -30,6 +31,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleDisplayName</key><string>nerdload</string>
 <key>CFBundleIdentifier</key><string>dev.nerdload.app</string>
 <key>CFBundleExecutable</key><string>nerdload</string>
+<key>CFBundleIconFile</key><string>nerdload</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>0.1.0</string>
 <key>NSHighResolutionCapable</key><true/>
