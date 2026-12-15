@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>nerdload UI options</title>
+<meta name="claude:search" content="Index of three UI redesign options for a small macOS download manager, with a comparison table. Links to three interactive window mockups and a page of app icon concepts. Dark and light themes.">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:13px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;background:#F2F2F5;color:#1C1C1F}
+body.dark{background:#0E0E10;color:#E8E8EC}
+.page{max-width:1180px;margin:0 auto;padding:22px}
+header{display:flex;align-items:flex-end;gap:12px;margin-bottom:16px}header .g{flex:1}
+h1{font-size:22px}h2{font-size:15px;margin:22px 0 8px}
+p.lead{color:#4F4F58;max-width:760px}body.dark p.lead{color:#A9A9B2}
+.pill{display:inline-flex;border:1px solid #C9C9D0;border-radius:8px;overflow:hidden}
+.pill button{font:inherit;border:0;background:transparent;color:inherit;padding:5px 12px;cursor:pointer}
+.pill button[aria-pressed=true]{background:#1C1C1F;color:#FFFFFF}body.dark .pill button[aria-pressed=true]{background:#E8E8EC;color:#0E0E10}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.card{display:block;text-decoration:none;color:inherit;background:#FFFFFF;border:1px solid #D2D2D8;border-radius:10px;padding:14px}
+body.dark .card{background:#19191C;border-color:#2E2E33}
+.card:hover{border-color:#1A63C2}body.dark .card:hover{border-color:#5AA9FF}
+.card b{display:block;font-size:15px;margin-bottom:4px}
+.card span{color:#4F4F58}body.dark .card span{color:#A9A9B2}
+table{width:100%;border-collapse:collapse;background:#FFFFFF;border:1px solid #D2D2D8;border-radius:10px;overflow:hidden}
+body.dark table{background:#19191C;border-color:#2E2E33}
+th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid #E4E4E9}
+body.dark th,body.dark td{border-color:#2E2E33}
+th{font-size:12px;width:16%}
+thead th{background:#EBEBEF;width:auto}body.dark thead th{background:#232326}
+td{width:28%}
+ul{padding-left:16px}
+.note{margin-top:14px;color:#4F4F58;font-size:12px}body.dark .note{color:#A9A9B2}
+code{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+</style></head>
+<body>
+<div class="page">
+<header><div class="g"><h1>nerdload: three UI directions</h1>
+<p class="lead">Working mockups of the 900 x 560 window. Each file has a Dark and Light switch and buttons for every screen: main list, Add dialog, Settings, context menu, filter, expired link and checksum, notification and Dock, empty state and cancel confirm. All use only flat rects, rounded rects, lines, text and simple glyphs so they can be drawn in egui, with no animation except a 120 ms fade.</p></div>
+<div class="pill"><button data-t="light" aria-pressed="true">Light</button><button data-t="dark">Dark</button></div></header>
+<div class="cards">
+<a class="card" href="option-a.html"><b>A. Quiet list (chosen, v3)</b><span>76 px rows on a strict column grid, one bordered button per row, quiet secondary actions, merged toolbar, menu bar, Settings window, phase labels. Icon: "n" monogram. Spec in option-a-spec.md; earlier versions option-a-v1.html and option-a-v2.html.</span></a>
+<a class="card" href="option-b.html"><b>B. Compact table</b><span>Sortable columns, filter sidebar with counts, inspector strip with connection segments. Icon: Segments.</span></a>
+<a class="card" href="option-c.html"><b>C. Focus</b><span>Hero card for the active download with a sparkline, two quiet columns below, floating totals bar. Icon: Resume ring.</span></a>
+<a class="card" href="icons.html"><b>App icons</b><span>Five icon concepts at 16 to 512 px, in the Dock on light and dark wallpaper, with badge.</span></a>
+</div>
+<h2>Side by side</h2>
+<table>
+<thead><tr><th></th><th>A. Quiet list</th><th>B. Compact table</th><th>C. Focus</th></tr></thead>
+<tbody>
+<tr><th>Look</th><td>Calm, text first, one accent colour, no boxes. Closest to the current app, only cleaner.</td><td>Native Mac utility (Finder list view, Activity Monitor). Zebra rows, column headers, sidebar.</td><td>Dashboard feel: one big card with big numbers, the rest small and quiet.</td></tr>
+<tr><th>Density</th><td>Roomy (v3): 76 px rows, 6 full rows visible at 900 x 560.</td><td>High: 24 px rows plus thin problem lines, about 13 rows visible, plus inspector.</td><td>Low for the hero, medium below: about 6 "Up next" and 5 finished rows visible.</td></tr>
+<tr><th>Multi-connection</th><td>"8x" chip on the row; the selected row's bar turns into 8 segments.</td><td>"8x" chip in the name cell; full segment view with legend in the inspector.</td><td>"8x" chip in the hero; the hero bar itself is the segment view with legend.</td></tr>
+<tr><th>Speed limits</th><td>Status bar Off / 5 MB/s toggle; per row via context menu popover; "Limited to 2 MB/s" in the row line.</td><td>Same toggle in the status bar; gauge glyph in the Speed cell plus a sub line.</td><td>Toggle in the floating bar; note in the hero or row.</td></tr>
+<tr><th>Strengths</th><td><ul><li>Least work, nearest to today's code.</li><li>Reads well at 150 percent zoom.</li><li>Problems explained in plain words in the row.</li></ul></td><td><ul><li>Scales to many downloads; sort and filter.</li><li>Inspector shows link, folder, retries, hash without dialogs.</li><li>Most "native Mac" feeling.</li></ul></td><td><ul><li>Instantly answers "how long for the one I care about".</li><li>Sparkline and segments make speed and connections visible.</li><li>Most distinctive look.</li></ul></td></tr>
+<tr><th>Weaknesses</th><td><ul><li>Fewer rows on screen than B (v2 trades density for room).</li><li>Long lists scroll sooner.</li></ul></td><td><ul><li>Busy for someone with two downloads.</li><li>Problem rows need sub lines, which break the table rhythm.</li><li>Narrow name column at 640 px wide.</li></ul></td><td><ul><li>Hero wastes space when nothing is active.</li><li>Two columns get tight at the 640 px minimum (stack them below 760 px).</li><li>Floating bar can cover the last row if padding is wrong.</li></ul></td></tr>
+<tr><th>Build effort in egui</th><td>Low: about 1 to 2 days. One <code>ScrollArea</code>, fixed row heights and column x offsets, painter rects.</td><td>Medium: about 3 days. <code>egui_extras::TableBuilder</code> with sort, heterogeneous rows, <code>SidePanel</code>, inspector panel, sheet style dialogs.</td><td>Medium: about 3 days. Hero <code>Frame</code>, sparkline ring buffer and line, <code>ui.columns(2)</code>, floating <code>Area</code>, narrow width fallback.</td></tr>
+<tr><th>Shared, not egui</th><td colspan="3">Dock badge and progress: NSDockTile through objc2. Notification "Download finished" with a Show action: UNUserNotificationCenter. "Keeping Mac awake": an IOPMAssertion while anything downloads. Persian and Arabic names: egui shows the letters without joining (known limit). Speed limits and multi-connection are engine work (token buckets, Range per part with If-Range, fall back to 1 when the server ignores ranges).</td></tr>
+</tbody></table>
+<p class="note">Colour notes: light theme uses accent #1A63C2 (spec #1F6FD1) , paused #875A00 (spec #9A6700) done #17773A (spec #1A7F37) and failed #C4202B (spec #CF222E), darkened so text on selected rows and tinted chips stays at or above 4.5:1. Dark theme keeps the spec colours. All visible text in every screen and theme was checked at 4.5:1 or better.</p>
+</div>
+<script>
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{document.body.className=b.dataset.t==='dark'?'dark':'';
+document.querySelectorAll('[data-t]').forEach(x=>x.setAttribute('aria-pressed',x===b));});
+</script>
+</body></html>

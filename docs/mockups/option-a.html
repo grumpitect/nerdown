@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>nerdload mockup, Option A: Quiet list (v3)</title>
+<meta name="claude:search" content="Interactive mockup of a macOS download manager window, option A version 3: a strict column grid with quiet row actions, menu bar, settings window and phase labels. Dark or light, 900 or 640 wide.">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:400 14px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Helvetica,Arial,sans-serif;background:var(--page);color:var(--pagetext);-webkit-font-smoothing:antialiased}
+body.dark{--page:#0E0E10;--pagetext:#E8E8EC;--pageweak:#A9A9B2;--pagecard:#19191C;--pageline:#2E2E33;--mbar:#2A2A2D;
+ --bg:#1E1E20;--bg2:#252528;--bg3:#323236;--text:#ECECEF;--weak:#A6A6AE;--line:#3A3A3F;--hair:#2E2E32;
+ --btn:#2A2A2E;--bline:#7C7C84;
+ --accent:#5AA9FF;--onaccent:#08182B;--paused:#E5B550;--done:#5CC98A;--fail:#FF7B72;
+ --accentSoft:#1D3249;--doneSoft:#1D3727;--failSoft:#3F2422;--doneInk:#74D89F;--failInk:#FF9189;
+ --track:#3A3A40;--stripe:#55555C;--sel:#233244;--hover:#26262A;--scrim:rgba(0,0,0,.5);--shadow:0 6px 16px rgba(0,0,0,.45);--field:#161618;--thumb:#55555C}
+body.light{--page:#E7E7EB;--pagetext:#1C1C1F;--pageweak:#4F4F58;--pagecard:#FFFFFF;--pageline:#D2D2D8;--mbar:#F2F2F4;
+ --bg:#FFFFFF;--bg2:#F5F5F7;--bg3:#E6E6EB;--text:#1D1D1F;--weak:#575761;--line:#D6D6DC;--hair:#E9E9ED;
+ --btn:#F5F5F7;--bline:#888892;
+ --accent:#1A63C2;--onaccent:#FFFFFF;--paused:#875A00;--done:#17773A;--fail:#C4202B;
+ --accentSoft:#E8F1FC;--doneSoft:#E7F5EC;--failSoft:#FDEDEC;--doneInk:#0F5E28;--failInk:#A01A24;
+ --track:#E1E1E7;--stripe:#B9B9C1;--sel:#EDF3FC;--hover:#F6F6F8;--scrim:rgba(0,0,0,.28);--shadow:0 6px 16px rgba(0,0,0,.16);--field:#FFFFFF;--thumb:#B9B9C1}
+.d{font-family:ui-monospace,Menlo,monospace;font-size:.93em}
+.weak{color:var(--weak)}.accent{color:var(--accent)}.paused{color:var(--paused)}.done{color:var(--done)}.fail{color:var(--fail)}
+/* page around the mock */
+.page{max-width:1340px;margin:0 auto;padding:18px 20px 40px}
+.top{display:flex;align-items:flex-end;gap:16px;margin-bottom:12px}
+.top h1{font-size:20px;font-weight:600}.top p{color:var(--pageweak);margin-top:2px;font-size:13px}.top a{color:var(--pagetext);font-size:12px;margin-right:12px}
+.top .grow{flex:1}
+.pill{display:inline-flex;border:1px solid var(--pageline);border-radius:8px;overflow:hidden;background:var(--pagecard)}
+.pill button,.tabs button{font:13px/1.3 -apple-system,Helvetica,Arial,sans-serif;color:var(--pagetext);background:transparent;border:0;padding:6px 12px;cursor:pointer}
+.pill button[aria-pressed=true]{background:var(--pagetext);color:var(--page)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.tabs button{border:1px solid var(--pageline);border-radius:7px;background:var(--pagecard)}
+.tabs button .ph{font-size:11px;border:1px solid currentColor;border-radius:4px;padding:0 4px;margin-right:6px;opacity:.8}
+.tabs button[aria-pressed=true]{background:var(--pagetext);color:var(--page);border-color:var(--pagetext)}
+.layout{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+.stage{position:relative;flex:none}
+.notes{flex:1;min-width:280px;max-width:380px;color:var(--pagetext);font-size:13px}
+.notes h3{font-size:13px;margin:4px 0 6px}.notes ul{padding-left:16px}.notes li{margin:3px 0}
+.notes .box{background:var(--pagecard);border:1px solid var(--pageline);border-radius:8px;padding:10px 12px;margin-bottom:10px}
+.notes .box p{margin:4px 0}.notes code{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.foot{font-size:12px;color:var(--pageweak);margin-top:8px;max-width:900px}
+.anno{font:11px/16px -apple-system,Helvetica,Arial,sans-serif;color:var(--pageweak);border:1px dashed var(--pageweak);border-radius:4px;padding:0 4px;margin-left:8px;white-space:nowrap;flex:none}
+/* macOS menu bar (system drawn) */
+.menubar{height:24px;display:flex;align-items:center;gap:18px;padding:0 14px;background:var(--mbar);border:1px solid var(--pageline);border-radius:8px 8px 0 0;font-size:13px;color:var(--pagetext);margin-bottom:12px;position:relative}
+.menubar b{font-weight:600}.menubar .open{background:var(--accent);color:var(--onaccent);border-radius:4px;padding:0 6px;margin:0 -6px}
+.menubar .apple{width:12px;height:14px;border-radius:3px;background:var(--pagetext);opacity:.7}
+
+/* ===== window ===== */
+.win{--W:900px;--H:560px;--pad:20px;--cSt:104px;--g1:16px;--g2:16px;--cSz:148px;--cP:92px;--cS:124px;--cM:30px;--gs:12px;
+ width:var(--W);height:var(--H);border-radius:10px;border:1px solid var(--line);box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column;background:var(--bg);color:var(--text);position:relative}
+.win.n{--W:640px;--H:400px;--g1:12px;--g2:0px;--cSz:0px;--cS:36px}
+.tl{width:12px;height:12px;border-radius:50%;display:inline-block;flex:none}.tl.r{background:#FF5F57}.tl.y{background:#FEBC2E}.tl.g{background:#28C840}
+.lights{display:flex;gap:8px;width:58px;flex:none;margin-right:-12px}
+.wbody{flex:1;min-height:0;position:relative;display:flex;flex-direction:column}
+.fade{animation:fade .12s ease-out}@keyframes fade{from{opacity:0}to{opacity:1}}
+.g{flex:none}.sp{flex:1}
+.n-only{display:none}
+.win.n .w-only{display:none}.win.n .n-only{display:inline}
+
+/* buttons */
+.btn{font:400 13.5px/1 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;color:var(--text);background:var(--btn);border:1px solid var(--bline);border-radius:7px;height:30px;min-width:76px;padding:0 16px;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;cursor:default;flex:none}
+.btn:hover{background:var(--bg3)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}
+.btn.danger{background:var(--failSoft);border-color:var(--fail);color:var(--failInk)}
+.btn.quiet{background:transparent;border-color:transparent;color:var(--weak)}
+.btn.quiet:hover,.btn.quiet:focus-visible{background:var(--bg3);color:var(--text)}
+.row.sel .btn.quiet{border-color:var(--bline)}
+.btn.icon{min-width:30px;width:30px;padding:0}
+.btn.dis{color:var(--weak);background:transparent;border-color:var(--hair)}
+.btn.primary.dis{background:var(--bg3);border-color:var(--bg3);color:var(--weak)}
+.btn.focus{outline:2px solid var(--accent);outline-offset:2px}
+.lnk{color:var(--accent);cursor:default;white-space:nowrap}
+
+/* toolbar 52, merged with the title bar */
+.tb{height:52px;flex:none;display:flex;align-items:center;gap:12px;padding:0 var(--pad);border-bottom:1px solid var(--hair);background:var(--bg)}
+.flt{width:200px;height:30px;display:flex;align-items:center;gap:8px;padding:0 4px 0 10px;border-radius:7px;background:var(--bg2);border:1px solid var(--line);color:var(--weak);font-size:13.5px;flex:none}
+.win.n .flt,.flt.tight{width:160px}
+.flt.on{border-color:var(--accent);outline:2px solid var(--accentSoft);color:var(--text)}
+.flt.dis{opacity:.55}
+.flt .kbd{font-size:12px;margin-right:6px}
+.flt .clr{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:5px;color:var(--weak)}
+/* list */
+.list{flex:1;min-height:0;overflow:auto;position:relative;scrollbar-width:none}
+.list::-webkit-scrollbar{display:none}
+.list.flexc{display:flex}
+.thumb{position:absolute;right:5px;width:6px;border-radius:3px;background:var(--thumb);z-index:2;pointer-events:none}
+/* row grid: status | gap | name | gap | size | gap | primary | 12 | secondary | 12 | more */
+.row{display:grid;grid-template-columns:var(--cSt) var(--g1) minmax(0,1fr) var(--g2) var(--cSz) var(--g1) var(--cP) var(--gs) var(--cS) var(--gs) var(--cM);
+ grid-template-rows:75px;align-items:center;padding:0 var(--pad);border-bottom:1px solid var(--hair);position:relative}
+.row:hover{background:var(--hover)}
+.row.sel{background:var(--sel)}
+.row.sel::before{content:"";position:absolute;left:0;top:0;width:3px;height:75px;background:var(--accent)}
+.row.ctx{outline:2px solid var(--accent);outline-offset:-2px}
+.c-st{grid-column:1;display:flex;align-items:center;gap:8px;font-size:13px;white-space:nowrap;min-width:0}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;background:currentColor}
+.dot.ring{background:transparent;border:2px solid currentColor}
+.c-nm{grid-column:3;min-width:0}
+.c-sz{grid-column:5;text-align:right;font-size:12.5px;line-height:18px;white-space:nowrap;overflow:hidden}
+.win.n .c-sz{display:none}
+.c-p{grid-column:7}.c-s{grid-column:9;display:flex;justify-content:flex-end}.c-m{grid-column:11}
+.c-p .btn{width:100%;min-width:0}
+.c-p.span{grid-column:7/10}.c-p.span .btn{width:auto}
+.c-s .btn{width:100%;min-width:0}
+.c-s .btn.short{width:92px}
+.win.n .c-s .btn,.win.n .c-s .btn.short{width:36px;padding:0}
+.win.n .c-s .btn .lbl{display:none}
+.win:not(.n) .c-s .btn .g{display:none}
+.c-m .btn{width:30px}
+.slot-empty{visibility:hidden}
+.nmline{display:flex;align-items:center;height:20px;min-width:0;overflow:hidden;white-space:nowrap}
+.nm{font-size:14px;color:var(--text);white-space:nowrap;overflow:hidden;min-width:0;flex:0 1 auto}
+.nm.rtl{unicode-bidi:isolate;direction:rtl}
+.ln{height:6px;margin:7px 0 6px;display:flex;align-items:center}
+.det{font-size:12.5px;line-height:17px;height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--weak)}
+.row.nobar .det{margin-top:4px}
+.bar{background:var(--track);border-radius:2px;overflow:hidden;width:100%;height:4px}
+.bar i{display:block;height:100%}
+.bar.stripes{background:repeating-linear-gradient(135deg,var(--stripe) 0 4px,var(--track) 4px 10px)}
+.bg-accent{background:var(--accent)}.bg-paused{background:var(--paused)}.bg-done{background:var(--done)}.bg-fail{background:var(--fail)}.bg-weak{background:var(--weak)}
+.segs{display:flex;gap:2px;width:100%;height:6px}
+.seg{flex:1;background:var(--track);border-radius:2px;overflow:hidden}
+.seg i{display:block;height:100%;background:var(--accent)}
+.seg.r i{border-right:2px solid var(--text)}
+.tag{display:inline-block;font-size:11.5px;line-height:18px;padding:0 6px;border-radius:5px;background:var(--bg3);color:var(--weak);margin-left:8px;white-space:nowrap;flex:none}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;line-height:14px;padding:0 7px;border-radius:9px;margin-left:8px;white-space:nowrap;border:1px solid;vertical-align:1px}
+.chip.ok{background:var(--doneSoft);color:var(--doneInk);border-color:var(--done)}
+.chip.bad{background:var(--failSoft);color:var(--failInk);border-color:var(--fail)}
+.conn{display:inline-block;font:11.5px/16px ui-monospace,Menlo,monospace;padding:0 5px;border-radius:5px;border:1px solid var(--line);color:var(--weak);margin-left:8px;white-space:nowrap;flex:none}
+mark.hl{background:var(--accentSoft);color:var(--text);border-radius:3px}
+.drow{display:flex;align-items:center;gap:12px}
+.field{background:var(--field);border:1px solid var(--bline);border-radius:7px;height:30px;padding:0 10px;display:flex;align-items:center;color:var(--text);white-space:nowrap;overflow:hidden;font-size:13px;min-width:0}
+.field.focus{border-color:var(--accent);outline:2px solid var(--accentSoft)}
+.grow{flex:1;min-width:0}
+.small{font-size:12.5px}
+.nomatch{margin:auto;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
+/* status bar 34 */
+.sb{height:34px;flex:none;display:flex;align-items:center;gap:12px;padding:0 var(--pad);border-top:1px solid var(--hair);font-size:12.5px;color:var(--weak);white-space:nowrap}
+.sb .it{height:28px;display:inline-flex;align-items:center;gap:6px;border-radius:6px}
+.sb .it.click{padding:0 6px;margin:0 -6px}
+.sb .it.click:hover{background:var(--bg3)}
+.sb .strong{color:var(--text)}
+.vsep{width:1px;height:16px;background:var(--line);flex:none}
+/* dialogs */
+.scrim{position:absolute;inset:0;background:var(--scrim)}
+.dwrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:12px}
+.dlg{position:relative;background:var(--bg);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:12px;display:flex;flex-direction:column;max-height:100%;max-width:100%}
+.dlg .dhead{padding:22px 24px 0}
+.dlg .dbody{padding:16px 24px 0;display:flex;flex-direction:column;gap:14px;overflow:auto;min-height:0}
+.dlg .dfoot{padding:20px 24px 22px;display:flex;align-items:center;gap:12px}
+.dlg h2{font-size:18px;font-weight:400;line-height:24px}
+.dlg p{font-size:14px}
+.linkbox{background:var(--field);border:1px solid var(--accent);outline:2px solid var(--accentSoft);border-radius:8px;padding:10px 12px;height:144px;line-height:20px;font-size:13.5px;overflow:hidden;white-space:pre;position:relative}
+.linkbox .ph{color:var(--weak);font-size:13.5px}
+.linkbox .caret{display:inline-block;width:1px;height:16px;background:var(--text);vertical-align:-3px}
+.linkbox .hs{position:absolute;left:12px;bottom:3px;height:5px;border-radius:3px;background:var(--thumb);width:62%}
+.sline{display:flex;align-items:center;gap:6px;font-size:12.5px;min-height:18px;margin-top:-4px}
+/* settings window (own window) */
+.swin{position:absolute;width:520px;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);z-index:8;color:var(--text);overflow:hidden}
+.swin .stitle{height:28px;display:flex;align-items:center;gap:8px;padding:0 12px;position:relative;background:var(--bg2);border-bottom:1px solid var(--hair)}
+.swin .stitle span.t{position:absolute;left:0;right:0;text-align:center;font-size:13px}
+.swin .sbody{padding:20px 24px 24px;display:flex;flex-direction:column;gap:10px}
+.frow{display:flex;align-items:center;gap:16px;min-height:34px}
+.frow label{width:190px;flex:none;font-size:14px;display:flex;align-items:center}
+.fval{display:flex;align-items:center;gap:12px;flex:1;min-width:0}
+.path{background:var(--bg2);border:1px solid var(--line);border-radius:7px;height:30px;display:flex;align-items:center;padding:0 10px;flex:1;min-width:0;font-size:13px;overflow:hidden}
+.slider{position:relative;flex:1;height:4px;background:var(--track);border-radius:2px}
+.slider i{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:2px}
+.slider b{position:absolute;top:-7px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:#FFFFFF;border:1px solid var(--bline)}
+.fnote{margin:-8px 0 0 206px;font-size:12.5px;color:var(--weak)}
+.numfield{border:1px solid var(--bline);border-radius:7px;height:30px;display:inline-flex;align-items:center;justify-content:flex-end;padding:0 10px;background:var(--field);width:56px;font-size:13px}
+.segc{display:inline-flex;border:1px solid var(--bline);border-radius:7px;overflow:hidden;flex:none}
+.segc button{font:400 13px/1 -apple-system,Helvetica,Arial,sans-serif;background:transparent;color:var(--text);border:0;height:28px;padding:0 12px}
+.segc button+button{border-left:1px solid var(--bline)}
+.segc button.on{background:var(--accent);color:var(--onaccent)}
+.checks{display:flex;flex-direction:column;gap:2px}
+.ck{display:flex;align-items:center;gap:10px;min-height:28px;font-size:14px}
+.ck b{width:18px;height:18px;border-radius:5px;border:1px solid var(--bline);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.ck.on b{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}
+.radios{gap:20px}.rd{display:inline-flex;align-items:center;gap:8px;font-size:14px}
+.rd b{width:18px;height:18px;border-radius:50%;border:1px solid var(--bline);display:inline-block}
+.rd.on b{border:6px solid var(--accent)}
+/* menus */
+.menu{position:absolute;width:250px;background:var(--bg2);border:1px solid var(--line);border-radius:9px;box-shadow:var(--shadow);padding:6px;z-index:5}
+.mi{display:flex;justify-content:space-between;align-items:center;height:30px;padding:0 10px;border-radius:6px;font-size:14px;white-space:nowrap}
+.mi .k{color:var(--weak);font-size:13px}
+.mi.dis{color:var(--weak)}
+.mi.hot{background:var(--accent);color:var(--onaccent)}.mi.hot .k{color:var(--onaccent)}
+.msep{height:1px;background:var(--line);margin:6px 8px}
+.anchored{position:absolute;width:440px;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:14px 16px;display:flex;flex-direction:column;gap:10px;z-index:6}
+.win.n .anchored{width:420px}
+.empty{margin:auto;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;padding:20px}
+.empty h2{font-size:20px;font-weight:400}
+.empty p{color:var(--weak)}
+.empty .btn{margin-top:8px;height:36px;padding:0 20px}
+.check{display:flex;flex-direction:column;gap:6px}
+/* notification and Dock: drawn by macOS, not egui */
+.notif{position:absolute;top:10px;right:14px;width:360px;display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;background:var(--bg2);border:1px solid var(--line);box-shadow:var(--shadow);color:var(--text);z-index:9}
+.nicon svg{width:40px;height:40px;display:block}
+.ntext{flex:1;min-width:0}.nhead{display:flex;justify-content:space-between;font-size:12px}.napp{color:var(--weak);text-transform:uppercase;letter-spacing:.04em}
+.ntitle{font-size:13.5px;font-weight:600}.nbody{font-size:13px;color:var(--weak);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.notif .btn{min-width:64px;padding:0 12px}
+.dockwrap{margin-top:16px}
+.wall{border-radius:10px;padding:16px 0 10px;display:flex;justify-content:center;background:var(--pagecard);border:1px solid var(--pageline)}
+.dock{display:flex;align-items:flex-end;gap:8px;padding:6px 10px 10px;border-radius:16px;background:var(--bg3);border:1px solid var(--line)}
+.dapp{position:relative;width:52px;height:52px}
+.dapp svg{display:block}
+.dsep{width:1px;height:46px;background:var(--line);margin:0 2px}
+.dbadge{position:absolute;top:-4px;right:-5px;min-width:20px;height:20px;border-radius:10px;background:#D70015;color:#FFFFFF;font:700 12px/20px -apple-system,Helvetica,Arial,sans-serif;text-align:center;padding:0 5px}
+.ddot{position:absolute;bottom:-7px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--text)}
+.dcap{text-align:center;margin-top:8px;font-size:12px;color:var(--pageweak)}
+</style></head>
+<body class="dark">
+<div class="page">
+  <header class="top"><div class="grow"><a href="index.html">All options</a><a href="option-a-v1.html">Version 1</a><a href="option-a-v2.html">Version 2</a><a href="option-a-spec.md">Build spec</a><h1>Option A: Quiet list, version 3</h1>
+  <p>Strict column grid, one bordered button per row, quiet secondary actions, merged title bar and toolbar, Settings in its own window. Tabs carry the build phase (P1, P2, P3).</p></div>
+  <div class="pill" role="group" aria-label="Window size"><button data-size="900">900 x 560</button><button data-size="640">640 x 400</button></div>
+  <div class="pill" role="group" aria-label="Theme"><button data-theme="dark">Dark</button><button data-theme="light">Light</button></div></header>
+  <nav class="tabs" id="tabs" aria-label="Screens"></nav>
+  <div class="layout"><div><div class="stage" id="stage"></div><div class="foot" id="foot"></div></div>
+  <aside class="notes">
+<div class="box"><h3>Version 3 in short</h3><ul>
+<li>Only the primary slot (Pause, Resume, Retry, New Link, Open) is a bordered button. Cancel, Delete… and "…" are quiet text in the weak colour, filled on hover and focus, bordered on the selected row. Always visible.</li>
+<li>Cancel and Delete… are 92 wide at the right of the 124 slot; only Show in Finder uses the full slot.</li>
+<li>Title bar and toolbar are one 52 px bar; a native menu bar carries the commands and shortcuts.</li>
+<li>One global speed limit, set in Settings; the status bar only says "Limited to 5 MB/s".</li>
+<li>The list is one tab stop; arrows move the selection.</li></ul></div>
+<div class="box"><h3>Phases</h3><ul>
+<li><b>P1</b> grid UI, menu bar, window life cycle, Add dialog, context menu, status bar, accessibility. Only features the engine has today ("Main list, P1 only").</li>
+<li><b>P2</b> safety: quarantine, name tags, keep awake, disk space, notifications, Dock badge.</li>
+<li><b>P3</b> power: new link, checksum, global speed limit, multi-connection with segments.</li></ul></div>
+<div class="box"><h3>Narrow window, in order</h3><ul>
+<li>Below 900, or while filtering: the filter field shrinks to 160.</li>
+<li>Below 860: the toolbar's three global buttons move into "…"; the status bar shortens its counts and shows the keep-awake sun alone; the size column folds into the detail line.</li>
+<li>Below 720: the secondary slot becomes a 36 px icon, right edge unchanged.</li>
+<li>Below 680: column gaps 16 to 12. The 640 view shows all of these.</li></ul></div>
+<div class="box"><p>Mock fonts are the system font at regular weight only, because egui's default fonts have one weight; "strong" in egui is a brighter colour, not bold. Real label widths are measured at run time.</p></div>
+</aside></div>
+</div>
+<script>
+const SCREENS = [
+  ['main', 'Main list, all phases', 'P1-3'], ['main1', 'Main list, P1 only', 'P1'], ['menus', 'Menu bar', 'P1'],
+  ['add', 'Add: clipboard links', 'P1'], ['addmixed', 'Add: clipboard has more', 'P1'], ['addbad', 'Add: not a link', 'P1'],
+  ['settings', 'Settings window', 'P1-3'], ['context', 'Context menu', 'P1'], ['filter', 'Filter', 'P1'], ['filternone', 'Filter, no match', 'P1'],
+  ['cancel', 'Cancel confirm', 'P1'], ['quit', 'Quit confirm', 'P1'], ['empty', 'Empty', 'P1'],
+  ['notify', 'Notification and Dock', 'P2'], ['expired', 'New link', 'P3'], ['verify', 'Verify checksum', 'P3']
+];
+const S = { screen: 'main', theme: 'dark', size: '900' };
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+/* Monospace for digits only (egui: the default monospace family for numbers). */
+function num(s) { return esc(s).replace(/\d[\d.,]*/g, m => `<span class="d">${m}</span>`); }
+
+const GLYPH = {
+  x: '<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>',
+  folder: '<path d="M2 4h4.2l1.5 1.6H14V13H2z"/>',
+  trash: '<path d="M3 4.5h10M6.2 4.5V3h3.6v1.5M4.6 4.5l.7 8.5h5.4l.7-8.5"/>',
+  gear: '<circle cx="8" cy="8" r="2"/><circle cx="8" cy="8" r="4.6"/><path d="M8 1.5v1.9M8 12.6v1.9M1.5 8h1.9M12.6 8h1.9M3.4 3.4l1.3 1.3M11.3 11.3l1.3 1.3M3.4 12.6l1.3-1.3M11.3 4.7l1.3-1.3"/>',
+  search: '<circle cx="7" cy="7" r="4.3"/><path d="M10.2 10.2l3.5 3.5"/>',
+  plus: '<path d="M8 3v10M3 8h10"/>',
+  check: '<path d="M3.5 8.5l3 3 6-7"/>',
+  sun: '<circle cx="8" cy="8" r="2.6"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',
+  dots: '<circle cx="3.5" cy="8" r="1.2" fill="currentColor"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/><circle cx="12.5" cy="8" r="1.2" fill="currentColor"/>',
+  info: '<circle cx="8" cy="8" r="6"/><path d="M8 7.2v4M8 4.9v.2"/>',
+  warn: '<path d="M8 2.2l6 10.8H2z"/><path d="M8 6.5v3M8 11.3v.2"/>'
+};
+function G(n, size) { const s = size || 14; return `<svg class="g" viewBox="0 0 16 16" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${GLYPH[n]}</svg>`; }
+function iconSVG(size) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="${size}" height="${size}"><rect x="100" y="100" width="824" height="824" rx="185" fill="#111113"/><path d="M342 640V372M342 452c0-54 56-96 160-96s180 40 180 130v154" fill="none" stroke="#FFFFFF" stroke-width="124" stroke-linecap="round" stroke-linejoin="round"/><rect x="316" y="736" width="392" height="64" rx="32" fill="#3A3A3F"/><rect x="316" y="736" width="250" height="64" rx="32" fill="#E5B550"/></svg>`;
+}
+
+/* Speeds sum to the status bar total (5.0 MB/s, global limit on). */
+const ITEMS = [
+  { id: 1, name: 'ubuntu-24.04.iso', state: 'downloading', total: '5.8 GB', done: '3.4 GB', pct: 58, speed: '2.6 MB/s', eta: '15 min left', conns: 8, seg: [1, 1, 1, 1, 1, .6, .3, 0], p: 3 },
+  { id: 2, name: 'راهنمای سفر به اصفهان.pdf', state: 'downloading', total: '42.0 MB', done: '18.4 MB', pct: 44, speed: '0.9 MB/s', eta: '26 s left', conns: 1, connNote: 'Server allows one connection', rtl: true },
+  { id: 3, name: 'conference-keynote-stream.ts', state: 'downloading', unknown: true, done: '12.4 MB', speed: '0.7 MB/s' },
+  { id: 4, name: 'annual-report-2025.pdf', state: 'downloading', total: '30.2 MB', done: '22.3 MB', pct: 74, speed: '0.8 MB/s', eta: '10 s left', conns: 8, seg: [1, 1, 1, 1, 1, 1, .4, .2] },
+  { id: 5, name: 'Tantara_S01E01_DUAL-AUDIO_720p_WEB-DL_30nama_30NAMA.mkv', state: 'retrying', total: '491.5 MB', done: '201.5 MB', pct: 41, retryIn: 12, retryK: 2 },
+  { id: 6, name: 'DaVinci_Resolve_19.1_Mac.dmg', state: 'paused', disk: true, total: '2.9 GB', done: '1.1 GB', pct: 38 },
+  { id: 7, name: 'Inkscape-1.4.0-arm64.dmg', state: 'paused', total: '132.0 MB', done: '41.2 MB', pct: 31 },
+  { id: 8, name: 'rust-1.83.0-aarch64-apple-darwin.pkg', state: 'queued', total: '312.6 MB', pct: 0 },
+  { id: 9, name: 'openstreetmap-iran-latest.osm.pbf', state: 'failed', expired: true, total: '1.1 GB', done: '682.0 MB', pct: 62 },
+  { id: 10, name: 'Firefox 133.0.dmg', state: 'done', total: '132.4 MB', pct: 100, check: 'ok', when: 'Today 14:02' },
+  { id: 11, name: 'go1.23.4.darwin-arm64.pkg', state: 'done', total: '74.9 MB', pct: 100, check: 'bad', when: 'Today 13:47' },
+  { id: 12, name: 'install-tools.command', state: 'done', total: '4.2 kB', pct: 100, when: 'Yesterday' }
+];
+const LABEL = { downloading: 'Downloading', retrying: 'Retrying', paused: 'Paused', queued: 'Queued', failed: 'Failed', done: 'Done' };
+const TONE = { downloading: 'accent', retrying: 'accent', paused: 'paused', queued: 'weak', failed: 'fail', done: 'done' };
+const RING = { retrying: 1, queued: 1 };
+let P1 = false; /* phase 1 only: hide features the engine does not have yet */
+
+function slash(it) { if (!it.done) return it.total; const u = it.done.split(' ')[1]; return (it.total.endsWith(u) ? it.done.split(' ')[0] : it.done) + ' / ' + it.total; }
+function tagHTML(it) { if (P1) return ''; const l = it.name.toLowerCase(); const t = /\.(dmg|pkg)$/.test(l) ? 'installer' : /\.(app|command)$/.test(l) ? 'app' : null;
+  return t ? `<span class="tag" title="Installs or runs software. Check where it came from before opening.">${t}</span>` : ''; }
+function chipHTML(it) {
+  if (P1) return '';
+  if (it.check === 'ok') return `<span class="chip ok" title="SHA-256 matches the one you pasted">${G('check', 11)}Verified</span>`;
+  if (it.check === 'bad') return `<span class="chip bad" title="SHA-256 differs from the one you pasted. Do not open this file.">${G('x', 11)}Does not match</span>`;
+  return '';
+}
+function connChip(it) { return !P1 && it.state === 'downloading' && it.conns ? `<span class="conn" title="${it.conns === 1 ? esc(it.connNote) : it.conns + ' connections'}">${it.conns}x</span>` : ''; }
+
+/* Slots. [label, accessible name and tooltip, glyph for the narrow icon, style] */
+function slots(it) {
+  const n = it.name;
+  const cancel = ['Cancel', `Cancel ${n}`, 'x', 'short'];
+  switch (it.state) {
+    case 'downloading': case 'retrying': case 'queued': return { p: ['Pause', `Pause ${n}`, 'Pause (Space)'], s: cancel };
+    case 'paused': return { p: ['Resume', `Resume ${n}`, it.disk && !P1 ? 'Resume (Space). Checks free space first.' : 'Resume (Space)'], s: cancel };
+    case 'failed': return { p: it.expired && !P1 ? ['New Link', `New link for ${n}`, 'Paste a new link and continue from 62%'] : ['Retry', `Retry ${n}`, 'Retry from where it stopped'],
+      s: ['Delete…', `Delete ${n}`, 'trash', 'short', 'Delete the partial file and remove from list'] };
+    case 'done':
+      if (it.check === 'bad' && !P1) return { p: ['Show in Finder', `Show ${n} in Finder`, 'Show in Finder (⇧⌘R). Open is in More actions.'], span: true, s: null };
+      return { p: ['Open', `Open ${n}`, 'Open (⌘O)'], s: ['Show in Finder', `Show ${n} in Finder`, 'folder', '', 'Show in Finder (⇧⌘R)'] };
+  }
+}
+function detailHTML(it, sel) {
+  const N = (t) => `<span class="n-only">${num(t)} · </span>`;
+  const notes = [];
+  const sep = ' · ';
+  switch (it.state) {
+    case 'downloading': {
+      if (it.unknown) return N(`${it.done} · ${it.speed}`) + '<span>Size unknown</span>';
+      let s = N(`${slash(it)} · ${it.speed}`) + `<span>${num(it.eta)}</span>`;
+      if (!P1) {
+        notes.push(`<span class="note" data-cut="3">${sep}Limited</span>`);
+        if (it.connNote) notes.push(`<span class="note" data-cut="2">${sep}${esc(it.connNote)}</span>`);
+        if (it.seg) notes.push(`<span class="note" data-cut="1">${sep}${it.seg.filter(f => f >= 1).length} of ${it.seg.length} parts done</span>`);
+      }
+      return s + notes.join('');
+    }
+    case 'retrying': return `<span class="w-only">Connection lost. Trying again in <span class="d" data-count="${it.retryIn}">${it.retryIn}</span> s (${it.retryK} of 5)</span><span class="n-only">Connection lost. Retry in <span class="d" data-count="${it.retryIn}">${it.retryIn}</span> s (${it.retryK} of 5)</span>`;
+    case 'paused':
+      if (it.disk && !P1) return `<span class="paused"><span class="w-only">Not enough disk space. Free 1.2 GB to resume.</span><span class="n-only">Disk full. Free 1.2 GB, then Resume.</span></span>`;
+      return `${num(it.done)} of ${num(it.total)}`;
+    case 'queued': return 'Waiting for a free slot';
+    case 'failed': return `<span class="fail" title="HTTP 403"><span class="w-only">The server refused the link. It may have expired.</span><span class="n-only">Link refused. It may have expired.</span></span>`;
+    case 'done': return N(it.total) + `${it.when}<span class="w-only"> · ~/Downloads</span>` + chipHTML(it);
+  }
+}
+function sizeHTML(it) {
+  if (it.state === 'done' || it.state === 'queued') return `<div>${num(it.total)}</div>`;
+  if (it.unknown) return `<div>${num(it.done)}</div><div class="weak">${num(it.speed)}</div>`;
+  const l2 = it.state === 'downloading' ? it.speed : it.pct + '%';
+  return `<div>${num(slash(it))}</div><div class="weak">${num(l2)}</div>`;
+}
+function lineHTML(it, sel) {
+  if (it.state === 'done') return '';
+  if (it.unknown) return `<div class="ln"><div class="bar stripes" title="Size unknown"></div></div>`;
+  if (!P1 && sel && it.seg && it.state === 'downloading')
+    return `<div class="ln"><div class="segs" role="progressbar" aria-valuenow="${it.pct}">` + it.seg.map(f => `<div class="seg ${f >= 1 ? 'd' : f > 0 ? 'r' : 'w'}"><i style="width:${Math.round(f * 100)}%"></i></div>`).join('') + '</div></div>';
+  return `<div class="ln"><div class="bar" role="progressbar" aria-valuenow="${it.pct}"><i class="bg-${TONE[it.state]}" style="width:${it.pct}%"></i></div></div>`;
+}
+function rowLabel(it) {
+  let t = `${it.name}, ${LABEL[it.state]}`;
+  if (it.unknown) t += ', size unknown';
+  else if (it.state !== 'done' && it.state !== 'queued') t += `, ${it.pct} percent`;
+  if (it.eta) t += ', ' + it.eta;
+  return t;
+}
+function rowHTML(it, o) {
+  const sel = o.sel === it.id;
+  const sl = slots(it);
+  const P = sl.p ? `<div class="c-p ${sl.span ? 'span' : ''}" data-slot="c-p"><button class="btn" aria-label="${esc(sl.p[1])}" title="${esc(sl.p[2])}">${sl.p[0]}</button></div>`
+                 : `<div class="c-p slot-empty" data-slot="c-p"></div>`;
+  const s = sl.s;
+  const S2 = !s ? '' : `<div class="c-s" data-slot="c-s"><button class="btn ${s[3] === 'promote' ? '' : 'quiet'} ${s[3] === 'short' ? 'short' : ''}" aria-label="${esc(s[1])}" title="${esc(s[4] || s[1])}">${G(s[2])}<span class="lbl">${s[0]}</span></button></div>`;
+  return `<div class="row ${sel ? 'sel' : ''} ${o.ctx === it.id ? 'ctx' : ''} ${it.state === 'done' ? 'nobar' : ''}" data-id="${it.id}" role="listitem" aria-label="${esc(rowLabel(it))}">
+    <div class="c-st ${TONE[it.state]}" data-slot="status"><span class="dot ${RING[it.state] ? 'ring' : ''}"></span><span class="stl">${LABEL[it.state]}</span></div>
+    <div class="c-nm" data-slot="name"><div class="nmline"><span class="nm ${it.rtl ? 'rtl' : ''}" data-full="${esc(it.name)}" title="${esc(it.name)}">${esc(it.name)}</span>${tagHTML(it)}${connChip(it)}</div>
+      ${lineHTML(it, sel)}<div class="det">${detailHTML(it, sel)}</div></div>
+    <div class="c-sz" data-slot="size">${sizeHTML(it)}</div>
+    ${P}${S2}
+    <div class="c-m" data-slot="c-m"><button class="btn icon quiet" aria-label="More actions for ${esc(it.name)}" title="More actions">${G('dots')}</button></div></div>`;
+}
+function toolbar(o) {
+  const q = o.q, empty = o.empty;
+  const f = q != null;
+  const anyActive = o.items && o.items.some(i => ['downloading', 'retrying', 'queued'].includes(i.state));
+  const anyPaused = o.items && o.items.some(i => ['paused', 'failed'].includes(i.state));
+  const anyDone = o.items && o.items.some(i => i.state === 'done');
+  const dis = (b) => b ? '' : ' dis';
+  const glob = S.size === '640'
+    ? `<button class="btn icon quiet${empty ? ' dis' : ''}" aria-label="More toolbar actions" title="Pause All, Resume All, Clear Finished">${G('dots')}</button>`
+    : `<button class="btn${dis(anyActive)}" title="${f ? 'Pause the downloads shown' : 'Pause every active download'} (⇧⌘P)">${f ? 'Pause Shown' : 'Pause All'}</button>
+       <button class="btn${dis(anyPaused)}" title="${f ? 'Resume the downloads shown' : 'Resume every paused or failed download'} (⇧⌘U)">${f ? 'Resume Shown' : 'Resume All'}</button>
+       <button class="btn${dis(anyDone)}" title="Remove finished downloads${f ? ' shown' : ''} from the list. Files stay on disk.">Clear Finished</button>`;
+  return `<div class="tb"><span class="lights" aria-hidden="true"><span class="tl r"></span><span class="tl y"></span><span class="tl g"></span></span>
+    <button class="btn primary" aria-label="Add Downloads…" title="Add Downloads (⌘N)">${G('plus')}Add Downloads…</button>
+    <div class="flt ${q ? 'on' : ''} ${empty ? 'dis' : ''} ${f ? 'tight' : ''}" role="searchbox" aria-label="Filter">${G('search')}${q ? `<span style="color:var(--text)">${q}</span><span class="sp"></span><span class="clr" role="button" aria-label="Clear filter" title="Clear filter (Esc)">${G('x')}</span>` : '<span>Filter</span><span class="sp"></span><span class="kbd">⌘F</span>'}</div>
+    <span class="sp"></span>${glob}
+    <button class="btn icon quiet" aria-label="Settings" title="Settings (⌘,)">${G('gear', 16)}</button>
+  </div>`;
+}
+function counts(items) {
+  const c = { downloading: 0, retrying: 0, queued: 0, paused: 0, failed: 0, done: 0 };
+  items.forEach(i => c[i.state]++);
+  const p = [];
+  ['downloading', 'retrying', 'queued', 'paused', 'failed'].forEach(k => { if (c[k]) p.push(c[k] + ' ' + k); });
+  const active = c.downloading + c.retrying + c.queued;
+  const short = [active + ' active']; if (c.paused) short.push(c.paused + ' paused'); if (c.failed) short.push(c.failed + ' failed');
+  if (!p.length) p.push(c.done + ' finished');
+  return { wide: p.join(', '), short: short.join(', '), active, c };
+}
+function statusBar(all, shown, filtered) {
+  if (!all) return `<div class="sb"></div>`;
+  const c = counts(all);
+  const speeds = all.filter(i => i.state === 'downloading').reduce((a, i) => a + parseFloat(i.speed), 0);
+  const awake = !P1 && c.c.downloading > 0 ? `<span class="it" title="nerdload is keeping your Mac awake while it downloads. Turn this off in Settings.">${G('sun')}<span class="w-only">Keeping Mac awake</span></span><span class="vsep"></span>` : '';
+  const lim = !P1 ? `<span class="it click lnk" role="button" title="Open Settings to change the speed limit">Limited to <span class="d">5</span> MB/s</span><span class="vsep"></span>` : '';
+  return `<div class="sb"><span class="it">${filtered ? `${num(shown.length + ' of ' + all.length)} shown · ` : ''}<span class="w-only">${num(c.wide)}</span><span class="n-only">${num(c.short)}</span></span><span class="sp"></span>
+    ${awake}${lim}<span class="it strong">${num(speeds.toFixed(1) + ' MB/s')}</span></div>`;
+}
+const LINKS = ['https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.5.tar.xz', 'https://download.blender.org/release/Blender4.3/blender-4.3.2-macos-arm64.dmg', 'https://archive.example.org/poetry/hafez-divan.pdf'];
+function addDialog(kind) {
+  let box, status, btn;
+  if (kind === 'add') {
+    box = LINKS.map(esc).join('\n') + '<span class="caret"></span><span class="hs"></span>';
+    status = `<div class="sline done">${G('check')}3 links found in clipboard</div>`;
+    btn = `<button class="btn primary" aria-label="Add 3 downloads" title="Add (⌘↩)">Add 3 Downloads</button>`;
+  } else if (kind === 'addmixed') {
+    box = '<span class="caret"></span><span class="ph">Paste or type links, one per line. You can also drop .webloc or .txt files.</span>';
+    status = `<div class="sline weak">${G('info')}Nothing filled in: the clipboard has more than links.</div>`;
+    btn = `<button class="btn primary dis" aria-disabled="true">Add Downloads</button>`;
+  } else {
+    box = esc(LINKS[0]) + '\n' + esc(LINKS[1]) + '\nsee also the mirror list<span class="caret"></span><span class="hs"></span>';
+    status = `<div class="sline fail">${G('warn')}"see" is not a link. Use only http or https links.</div>`;
+    btn = `<button class="btn primary dis" aria-disabled="true">Add Downloads</button>`;
+  }
+  return `<div class="dlg fade" style="width:560px" role="dialog" aria-label="Add Downloads">
+    <div class="dhead"><h2>Add Downloads</h2></div>
+    <div class="dbody"><div class="linkbox" role="textbox" aria-label="Links">${box}</div>${status}</div>
+    <div class="dfoot"><span class="small weak" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Saving to: <span class="lnk" role="link" title="Change in Settings">~/Downloads</span></span><span class="sp"></span><button class="btn">Cancel</button>${btn}</div></div>`;
+}
+function settingsWindow() {
+  const A = (p) => `<span class="anno">${p}</span>`;
+  return `<div class="swin fade" id="swin" role="dialog" aria-label="Settings">
+  <div class="stitle"><span class="tl r"></span><span class="tl y"></span><span class="tl g"></span><span class="t">Settings</span></div>
+  <div class="sbody">
+  <div class="frow"><label>Download folder</label><div class="fval"><span class="path">~/Downloads</span><button class="btn">Choose…</button></div></div>
+  <div class="frow"><label>Downloads at once</label><div class="fval"><div class="slider"><i style="width:28%"></i><b style="left:28%"></b></div><span class="d" style="width:20px;text-align:right">3</span></div></div>
+  <div class="frow"><label>Connections each${A('P3')}</label><div class="fval"><div class="slider"><i style="width:47%"></i><b style="left:47%"></b></div><span class="d" style="width:20px;text-align:right">8</span></div></div>
+  <div class="fnote">1 to 16, default 8. Uses 1 when the server does not allow ranges.</div>
+  <div class="frow"><label>Speed limit${A('P3')}</label><div class="fval"><span class="segc"><button>Off</button><button class="on">Limit to</button></span><span class="numfield d">5</span><span class="weak">MB/s</span></div></div>
+  <div class="checks">
+    <div class="ck on"><b>${G('check', 12)}</b>Fill in links from the clipboard when adding</div>
+    <div class="ck on"><b>${G('check', 12)}</b>Resume unfinished downloads at start</div>
+    <div class="ck on"><b>${G('check', 12)}</b>Notify me when a download finishes${A('P2')}</div>
+    <div class="ck on"><b>${G('check', 12)}</b>Keep the Mac awake while downloading${A('P2')}</div>
+  </div>
+  <div class="frow"><label>Theme</label><div class="fval radios"><span class="rd on"><b></b>System</span><span class="rd"><b></b>Light</span><span class="rd"><b></b>Dark</span></div></div>
+  </div></div>`;
+}
+function confirmDialog(h, p, sub, b1, b2) {
+  return `<div class="dlg fade" style="width:440px" role="alertdialog" aria-label="${esc(h)}">
+  <div class="dhead"><h2>${h}</h2></div>
+  <div class="dbody"><p class="weak">${p}</p>${sub ? `<p class="small weak">${sub}</p>` : ''}</div>
+  <div class="dfoot"><span class="sp"></span>${b1}${b2}</div></div>`;
+}
+const SHA = 'd568752cacbe95f085fd17f33626b358198c8f49bcaa68e51aaddf8a7f478d2b';
+function verifyDialog() {
+  return `<div class="dlg fade" style="width:480px" role="dialog" aria-label="Verify Checksum">
+  <div class="dhead"><h2>Verify Checksum</h2></div>
+  <div class="dbody"><div class="small weak">Firefox 133.0.dmg, ${num('132.4 MB')}</div>
+  <div class="field d" style="height:auto;padding:8px 10px;white-space:normal;word-break:break-all;line-height:19px;font-size:13px">${SHA}</div>
+  <div class="sline weak">SHA-256 detected.</div>
+  <div class="check"><div class="small">Checking… <span class="d">42</span>%</div><div class="bar" role="progressbar" aria-valuenow="42"><i class="bg-accent" style="width:42%"></i></div></div></div>
+  <div class="dfoot"><span class="sp"></span><button class="btn">Cancel</button><button class="btn primary dis" aria-disabled="true">Verify</button></div></div>`;
+}
+function menuHTML(rows, id) {
+  return `<div class="menu fade" id="${id}" role="menu">` + rows.map(r => r === '-' ? '<div class="msep"></div>' :
+    `<div class="mi ${r[2] || ''}" role="menuitem"><span>${r[0]}</span><span class="k">${r[1] || ''}</span></div>`).join('') + '</div>';
+}
+function ctxMenu() {
+  return menuHTML([['Pause', 'Space', 'hot'], ['Show in Finder', '⇧⌘R'], ['Copy Link', ''], ['Copy File Path', ''], '-', ['Cancel…', '']], 'menu');
+}
+function downloadMenu() {
+  return menuHTML([['Pause', 'Space'], ['Show in Finder', '⇧⌘R'], '-', ['Pause All', '⇧⌘P', 'hot'], ['Resume All', '⇧⌘U']], 'dmenu');
+}
+function expiredPanel() {
+  return `<div class="anchored fade" id="anch" role="dialog" aria-label="New link for openstreetmap-iran-latest.osm.pbf">
+    <div class="small">Paste a new link to continue from <span class="d">62</span>%</div>
+    <div class="field focus" style="font-size:13px">https://download.example.de/asia/iran-latest.osm.pbf?token=c41e</div>
+    <div class="small weak">The new link must give the same file (<span class="d">1.1</span> GB). nerdload checks the size first.</div>
+    <div class="drow"><span class="sp"></span><button class="btn">Close</button><button class="btn primary">Continue</button></div></div>`;
+}
+function emptyBlock() {
+  return `<div class="empty"><h2>No downloads yet</h2><p>Copy a link, then press ⌘N.</p><button class="btn primary" aria-label="Add Downloads…">${G('plus')}Add Downloads…</button></div>`;
+}
+function notifyHTML() {
+  return `<div class="notif fade"><div class="nicon">${iconSVG(40)}</div><div class="ntext"><div class="nhead"><span class="napp">nerdload</span><span class="weak">now</span></div>
+  <div class="ntitle">Download finished</div><div class="nbody">ubuntu-24.04.iso, ${num('5.8 GB')}</div></div><button class="btn" title="Show in Finder">Show</button></div>`;
+}
+function dockHTML(active) {
+  const other = ['#8E8E93', '#6E6E73', '#AEAEB2', '#636366'].map(c => `<div class="dapp"><svg viewBox="0 0 1024 1024" width="52" height="52"><rect x="100" y="100" width="824" height="824" rx="185" fill="${c}"/></svg></div>`).join('');
+  return `<div class="dockwrap"><div class="wall"><div class="dock">${other}<div class="dsep"></div>
+    <div class="dapp" title="nerdload">${iconSVG(52)}<span class="dbadge">${active}</span><span class="ddot"></span></div></div></div>
+  <div class="dcap">Dock: the monogram stays as it is; the badge shows active downloads (${active}). No progress is drawn into the icon. Drawn by macOS (NSDockTile badge), not egui.</div></div>`;
+}
+
+function body(scr) {
+  P1 = scr === 'main1';
+  if (scr === 'empty') return toolbar({ empty: true }) + `<div class="list flexc">${emptyBlock()}</div>` + statusBar(null);
+  let all = ITEMS.map(i => Object.assign({}, i));
+  if (scr === 'notify') all = all.map(it => it.id === 1 ? Object.assign(it, { state: 'done', pct: 100, seg: null, when: 'Just now', eta: null }) : it);
+  if (scr === 'verify') all.find(i => i.id === 10).check = null;
+  let items = all;
+  const o = { sel: 1 };
+  if (scr === 'filter') { o.q = 'dmg'; o.sel = 6; items = all.filter(i => i.name.toLowerCase().includes('dmg')); }
+  if (scr === 'filternone') { o.q = 'zip'; o.sel = 0; items = []; }
+  if (scr === 'context') o.ctx = 1;
+  if (scr === 'expired') o.sel = 9;
+  if (scr === 'verify') o.sel = 10;
+  if (scr === 'notify') o.sel = 0;
+  o.items = items;
+  const listInner = scr === 'filternone'
+    ? `<div class="nomatch"><div>No downloads match "zip".</div><button class="btn">Clear Filter</button></div>`
+    : items.map(it => rowHTML(it, o)).join('') + `<div class="thumb" id="thumb"></div>`;
+  let html = toolbar(o) + `<div class="list ${scr === 'filternone' ? 'flexc' : ''}" id="list" role="list" aria-label="Downloads">${listInner}</div>` + statusBar(all, items, o.q != null);
+  if (scr.startsWith('add')) html += `<div class="scrim fade"></div><div class="dwrap">${addDialog(scr)}</div>`;
+  if (scr === 'cancel') html += `<div class="scrim fade"></div><div class="dwrap">${confirmDialog('Cancel this download?', 'The partly downloaded file will be deleted.', `ubuntu-24.04.iso, ${num('3.4 GB of 5.8 GB')}`,
+    '<button class="btn danger">Delete Partial File</button>', '<button class="btn primary focus">Keep Downloading</button>')}</div>`;
+  if (scr === 'quit') html += `<div class="scrim fade"></div><div class="dwrap">${confirmDialog('Quit nerdload?', `${num(String(counts(all).active))} downloads will pause and resume next time.`, '',
+    '<button class="btn">Quit</button>', '<button class="btn primary focus">Keep Downloading</button>')}</div>`;
+  if (scr === 'verify') html += `<div class="scrim fade"></div><div class="dwrap">${verifyDialog()}</div>`;
+  if (scr === 'context') html += ctxMenu();
+  if (scr === 'expired') html += expiredPanel();
+  return html;
+}
+
+/* Middle cut by measured width: keep the last 14 characters (this keeps a multi-dot extension of 14 or fewer). Real ellipsis. */
+const cv = document.createElement('canvas').getContext('2d');
+const cutCache = new Map();
+function cutToWidth(full, avail, font) {
+  const key = full + '|' + Math.round(avail) + '|' + font;
+  if (cutCache.has(key)) return cutCache.get(key);
+  cv.font = font;
+  const w = s => cv.measureText(s).width;
+  let out = full;
+  if (w(full) > avail) {
+    const chars = [...full]; const keep = Math.min(14, chars.length - 2);
+    const tail = chars.slice(-keep).join('');
+    out = '…' + tail;
+    for (let h = chars.length - keep - 1; h >= 1; h--) { const s = chars.slice(0, h).join('') + '…' + tail; if (w(s) <= avail) { out = s; break; } }
+  }
+  cutCache.set(key, out); return out;
+}
+/* Honest RTL: letters are not joined (egui has no shaping); order comes from the unicode-bidi crate. */
+function unjoin(s) { return [...s].join('‌'); }
+function fitNames(q) {
+  document.querySelectorAll('.nmline').forEach(line => {
+    const nm = line.querySelector('.nm'); const full = nm.dataset.full;
+    nm.textContent = full;
+    let others = 0; [...line.children].forEach(c => { if (c !== nm) { const cs = getComputedStyle(c); others += c.offsetWidth + parseFloat(cs.marginLeft); } });
+    const cs = getComputedStyle(nm);
+    const cut = cutToWidth(full, line.clientWidth - others - 1, `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`);
+    if (nm.classList.contains('rtl')) { nm.textContent = unjoin(cut); return; }
+    if (q) { const i = cut.toLowerCase().indexOf(q); nm.innerHTML = i < 0 ? esc(cut) : esc(cut.slice(0, i)) + `<mark class="hl">${esc(cut.slice(i, i + q.length))}</mark>` + esc(cut.slice(i + q.length)); }
+    else nm.textContent = cut;
+  });
+}
+/* Notes are cut from the end in this order: parts, connection, limit. The ETA is never cut. */
+function fitDetails() {
+  document.querySelectorAll('.det').forEach(d => {
+    for (const k of ['1', '2', '3']) { if (d.scrollWidth <= d.clientWidth + 1) break; const n = d.querySelector(`.note[data-cut="${k}"]`); if (n) n.remove(); }
+  });
+}
+function placeThumb() {
+  const l = document.getElementById('list'), t = document.getElementById('thumb');
+  if (!l || !t) return;
+  if (l.scrollHeight <= l.clientHeight + 1) { t.style.display = 'none'; return; }
+  const h = Math.max(24, l.clientHeight * l.clientHeight / l.scrollHeight);
+  t.style.display = 'block'; t.style.height = h + 'px';
+  t.style.top = (l.scrollTop + 4 + (l.clientHeight - h - 8) * l.scrollTop / (l.scrollHeight - l.clientHeight)) + 'px';
+}
+function placeFloating() {
+  const wbEl = document.querySelector('.wbody'); if (!wbEl) return;
+  const wb = wbEl.getBoundingClientRect();
+  const m = document.getElementById('menu');
+  if (m) { /* opened by secondary click at the pointer inside row 1 */
+    const r = document.querySelector('.row[data-id="1"] .nmline').getBoundingClientRect();
+    let left = r.left - wb.left + 110, top = r.top - wb.top + 26;
+    left = Math.min(left, wb.width - m.offsetWidth - 8); top = Math.max(8, Math.min(top, wb.height - m.offsetHeight - 8));
+    m.style.left = left + 'px'; m.style.top = top + 'px';
+  }
+  const a = document.getElementById('anch');
+  if (a) {
+    const b = document.querySelector('.row[data-id="9"] .c-p .btn').getBoundingClientRect();
+    const more = document.querySelector('.row[data-id="9"] .c-m .btn').getBoundingClientRect();
+    let top = b.bottom - wb.top + 6; top = Math.max(8, Math.min(top, wb.height - a.offsetHeight - 8));
+    a.style.top = top + 'px'; a.style.left = (more.right - wb.left - a.offsetWidth) + 'px';
+  }
+}
+function frame(inner) {
+  return `<div class="win ${S.size === '640' ? 'n' : ''}"><div class="wbody">${inner}</div></div>`;
+}
+function render() {
+  document.body.className = S.theme;
+  const stage = document.getElementById('stage');
+  const W = S.size === '640' ? 640 : 900;
+  stage.style.width = W + 'px';
+  let html = '';
+  if (S.screen === 'menus') html += `<div class="menubar"><span class="apple"></span><b>nerdload</b><span>File</span><span>Edit</span><span>View</span><span class="open" id="dl">Download</span><span>Window</span><span>Help</span></div>`;
+  html += frame(body(S.screen));
+  if (S.screen === 'notify') html += notifyHTML();
+  if (S.screen === 'settings') html += settingsWindow();
+  if (S.screen === 'menus') html += downloadMenu();
+  if (S.screen === 'notify') html += dockHTML(counts(ITEMS.map(i => i.id === 1 ? Object.assign({}, i, { state: 'done' }) : i)).active);
+  stage.innerHTML = html;
+  fitNames(S.screen === 'filter' ? 'dmg' : '');
+  fitDetails();
+  const l = document.getElementById('list');
+  if (l) {
+    if (S.screen === 'expired') { const r = l.querySelector('.row[data-id="9"]'); l.scrollTop = r.offsetTop - 4; }
+    if (S.screen === 'verify') { const r = l.querySelector('.row[data-id="10"]'); l.scrollTop = r.offsetTop - 4; }
+    l.addEventListener('scroll', placeThumb); placeThumb();
+  }
+  placeFloating();
+  const sw = document.getElementById('swin'); if (sw) { sw.style.left = (S.size === '640' ? 60 : 190) + 'px'; sw.style.top = '40px'; }
+  const dm = document.getElementById('dmenu'); if (dm) { const d = document.getElementById('dl').getBoundingClientRect(), st = stage.getBoundingClientRect(); dm.style.left = (d.left - st.left - 6) + 'px'; dm.style.top = (d.bottom - st.top + 2) + 'px'; }
+  const foot = [];
+  if (document.querySelector('.nm.rtl') && !['filter', 'filternone', 'empty', 'expired', 'verify'].includes(S.screen)) foot.push('Row 2: the Persian name is drawn as egui will draw it: letters not joined (egui has no text shaping); right to left order comes from the unicode-bidi crate. Without that crate the order would also be reversed.');
+  if (S.screen === 'settings') foot.push('Settings is its own window (egui viewport), opened with ⌘, from the app menu or the gear. No Done button: changes apply at once. Dashed labels mark the phase of each row and are not part of the design.');
+  if (S.screen === 'menus') foot.push('The menu bar is native (NSMenu, for example through the muda crate), not drawn by egui.');
+  if (S.screen === 'context') foot.push('Opened by a secondary click on row 1: the menu appears at the pointer. Items that do not apply are hidden.');
+  document.getElementById('foot').textContent = foot.join(' ');
+  document.querySelectorAll('[data-screen]').forEach(b => b.setAttribute('aria-pressed', b.dataset.screen === S.screen));
+  document.querySelectorAll('[data-theme]').forEach(b => b.setAttribute('aria-pressed', b.dataset.theme === S.theme));
+  document.querySelectorAll('[data-size]').forEach(b => b.setAttribute('aria-pressed', b.dataset.size === S.size));
+  history.replaceState(null, '', `#${S.screen},${S.theme},${S.size}`);
+}
+/* Retrying countdown: only the number changes, once a second. */
+setInterval(() => document.querySelectorAll('[data-count]').forEach(e => { let n = +e.dataset.count - 1; if (n < 1) n = 12; e.dataset.count = n; e.textContent = n; }), 1000);
+function boot() {
+  document.getElementById('tabs').innerHTML = SCREENS.map(([k, t, p]) => `<button data-screen="${k}"><span class="ph">${p}</span>${t}</button>`).join('');
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-screen],[data-theme],[data-size]');
+    if (!t) return;
+    if (t.dataset.screen) S.screen = t.dataset.screen;
+    if (t.dataset.theme) S.theme = t.dataset.theme;
+    if (t.dataset.size) S.size = t.dataset.size;
+    render();
+  });
+  const h = location.hash.slice(1).split(',');
+  if (h[0] && SCREENS.some(s => s[0] === h[0])) S.screen = h[0];
+  if (h[1] === 'light' || h[1] === 'dark') S.theme = h[1];
+  if (h[2] === '640' || h[2] === '900') S.size = h[2];
+  render();
+}
+boot();
+</script>
+</body></html>
