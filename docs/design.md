@@ -405,3 +405,8 @@ The owner chose direction A from docs/mockups/row-buttons-a.html (b and c are ke
   (pause.circle, play.circle), Clear stays a word as in Safari's Downloads, and Settings is the gear (gearshape) that
   macOS itself uses instead of the old sliders glyph. The toolbar no longer collapses into a menu at 640: it fits.
 - The empty state keeps its text button "Add Downloads…".
+
+## Extension icon (2026-12-15)
+
+The Chrome extension uses the app's monogram icon: `extension/icons/icon-16|32|48|128.png`, scaled from `assets/icon-256.png`,
+listed under `icons` and `action.default_icon` in the manifest. Re-scale them if the app icon changes.
