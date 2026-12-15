@@ -23,6 +23,10 @@ pub struct Settings {
     pub notify_on_finish: bool,
     /// Keep the Mac awake while downloading.
     pub keep_awake: bool,
+    /// One limit for all downloads together, in MB a second (0 = no limit).
+    pub speed_limit_mbps: u32,
+    /// Connections used for one download when the server allows it (1 to 16).
+    pub connections: u8,
 }
 
 impl Default for Settings {
@@ -35,6 +39,8 @@ impl Default for Settings {
             theme: Theme::System,
             notify_on_finish: true,
             keep_awake: true,
+            speed_limit_mbps: 0,
+            connections: 8,
         }
     }
 }

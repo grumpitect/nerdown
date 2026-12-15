@@ -202,6 +202,21 @@ enum Pick {
     CopyLink,
     CopyPath,
     Remove,
+    NewLink,
+    Verify,
+}
+
+/// The "New link" and "Verify checksum" dialogs.
+struct NewLink {
+    id: u64,
+    text: String,
+}
+
+struct Verify {
+    id: u64,
+    text: String,
+    result: Arc<Mutex<Option<Result<(bool, String), String>>>>,
+    running: bool,
 }
 
 pub struct App {
@@ -235,6 +250,9 @@ pub struct App {
     quit_confirm: bool,
     /// The user said Quit: let the close go through.
     quit_now: bool,
+    new_link: Option<NewLink>,
+    verify: Option<Verify>,
+    limiter: Arc<engine::Limiter>,
     awake: Option<crate::platform::AwakeLock>,
     /// Ids already reported as finished or failed (None until the first look, so old rows stay quiet).
     reported: Option<std::collections::HashSet<(u64, bool)>>,
@@ -283,6 +301,9 @@ impl App {
             scroll_to: None,
             quit_confirm: false,
             quit_now: false,
+            new_link: None,
+            verify: None,
+            limiter: Arc::new(engine::Limiter::default()),
             awake: None,
             reported: None,
             badge_shown: 0,
@@ -316,6 +337,10 @@ impl App {
         if let Some(e) = self.entries.iter().find(|e| e.item.lock().unwrap().id == id) {
             e.item.lock().unwrap().state = state;
         }
+    }
+
+    pub fn settings_mut(&mut self) -> &mut Settings {
+        &mut self.settings
     }
 
     pub fn settings(&self) -> &Settings {
@@ -515,6 +540,7 @@ impl App {
 
     /// Start queued downloads while there are free slots.
     fn schedule(&mut self, ctx: &egui::Context) {
+        self.limiter.set(self.settings.speed_limit_mbps as u64 * 1_000_000);
         if !self.env.run_workers {
             return;
         }
@@ -540,6 +566,8 @@ impl App {
                     let mut it = e.item.lock().unwrap();
                     it.state = State::Downloading;
                     it.retry_at = None;
+                    it.connections = self.settings.connections.clamp(1, 16);
+                    it.limiter = Some(self.limiter.clone());
                 }
                 e.stop.store(false, Ordering::Relaxed);
                 e.alive.store(true, Ordering::Relaxed);
@@ -827,18 +855,26 @@ impl App {
         let block_h = if it.state == State::Done { 20.0 + 4.0 + 17.0 } else { 20.0 + 7.0 + 4.0 + 6.0 + 17.0 };
         let top = y0 + ((ROW_H - 1.0) - block_h) / 2.0;
         let nx = x0 + g.name_x;
-        let tag = view::risk_tag(&it.filename);
-        let tag_w = tag.map_or(0.0, |tg| p.layout_no_wrap(tg.to_string(), FontId::proportional(11.5), t.weak).size().x + 16.0 + 8.0);
+        let mut chips: Vec<(String, &str)> = Vec::new();
+        if let Some(tg) = view::risk_tag(&it.filename) {
+            chips.push((tg.to_string(), "Installs or runs software. Check where it came from before opening."));
+        }
+        if it.state == State::Downloading && !it.segments.is_empty() && it.connections > 1 {
+            chips.push((format!("{}x", it.connections), "This download uses several connections at once."));
+        }
+        let tag_w: f32 = chips.iter().map(|(c, _)| p.layout_no_wrap(c.clone(), FontId::proportional(11.5), t.weak).size().x + 16.0 + 8.0).sum();
         let name = self.cut_name(ui, &it.filename, g.name_w - tag_w);
         let name_galley = p.layout_no_wrap(name.clone(), FontId::proportional(14.0), t.text);
         let name_end = nx + name_galley.size().x;
         p.galley(Pos2::new(nx, top + 10.0 - name_galley.size().y / 2.0), name_galley, t.text);
-        if let Some(tg) = tag {
-            let g2 = p.layout_no_wrap(tg.to_string(), FontId::proportional(11.5), t.weak);
-            let cr = Rect::from_min_size(Pos2::new(name_end + 8.0, top + 10.0 - 9.0), vec2(g2.size().x + 16.0, 18.0));
+        let mut cx = name_end + 8.0;
+        for (i, (label, tip)) in chips.iter().enumerate() {
+            let g2 = p.layout_no_wrap(label.clone(), FontId::proportional(11.5), t.weak);
+            let cr = Rect::from_min_size(Pos2::new(cx, top + 10.0 - 9.0), vec2(g2.size().x + 16.0, 18.0));
             p.rect_filled(cr, 9.0, t.bg3);
             p.galley(Pos2::new(cr.left() + 8.0, cr.center().y - g2.size().y / 2.0), g2, t.weak);
-            ui.interact(cr, egui::Id::new(("tag", it.id)), Sense::hover()).on_hover_text("Installs or runs software. Check where it came from before opening.");
+            ui.interact(cr, egui::Id::new(("chip", it.id, i)), Sense::hover()).on_hover_text(*tip);
+            cx = cr.right() + 8.0;
         }
         let mut dy = top + 20.0;
         if it.state == State::Done {
@@ -1009,6 +1045,12 @@ impl App {
                     }
                     item(ui, "Copy Link", "", Pick::CopyLink, false);
                     item(ui, "Copy File Path", "", Pick::CopyPath, false);
+                    if matches!(&it.state, State::Failed(e) if view::link_expired(e)) {
+                        item(ui, "New Link…", "", Pick::NewLink, false);
+                    }
+                    if it.state == State::Done {
+                        item(ui, "Verify Checksum…", "", Pick::Verify, false);
+                    }
                     ui.separator();
                     if matches!(it.state, State::Done | State::Failed(_)) {
                         item(ui, "Remove from List", "⌫", Pick::Remove, false);
@@ -1033,6 +1075,8 @@ impl App {
                 Pick::CopyLink => ctx.copy_text(it.url.clone()),
                 Pick::CopyPath => ctx.copy_text(Self::final_path(&it).display().to_string()),
                 Pick::Remove => self.remove(id),
+                Pick::NewLink => self.new_link = Some(NewLink { id, text: String::new() }),
+                Pick::Verify => self.verify = Some(Verify { id, text: it.checksum.clone().unwrap_or_default(), result: Arc::new(Mutex::new(None)), running: false }),
             }
         } else if esc || outside {
             self.menu = None;
@@ -1158,32 +1202,51 @@ impl App {
             ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
             dialog_node(ctx, ui, "Settings");
             ui.label(RichText::new("Settings").size(18.0).color(t.text));
-            ui.add_space(6.0);
-            ui.label("Download folder");
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(home_short(&self.settings.download_dir)).monospace());
-                if ui.button("Choose…").clicked()
-                    && let Some(p) = (self.env.pick_folder)(&self.settings.download_dir)
-                {
-                    self.settings.download_dir = p;
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.label("Downloads at once");
-                let s = ui.add(egui::Slider::new(&mut self.settings.max_concurrent, 1..=8));
-                name_node(ctx, &s, egui::accesskit::Role::Slider, "Downloads at once");
-            });
-            ui.checkbox(&mut self.settings.read_clipboard_on_add, "Fill in links from the clipboard when adding");
-            ui.checkbox(&mut self.settings.resume_on_start, "Resume unfinished downloads at start");
-            ui.checkbox(&mut self.settings.notify_on_finish, "Notify me when a download finishes");
-            ui.checkbox(&mut self.settings.keep_awake, "Keep the Mac awake while downloading");
-            ui.horizontal(|ui| {
-                ui.label("Theme");
-                for (th, name) in [(Theme::System, "System"), (Theme::Light, "Light"), (Theme::Dark, "Dark")] {
-                    if ui.radio_value(&mut self.settings.theme, th, name).changed() {
-                        changed = true;
+            let max_h = (ctx.content_rect().height() - 130.0).max(140.0);
+            egui::ScrollArea::vertical().max_height(max_h).auto_shrink([false, true]).show(ui, |ui| {
+                ui.add_space(6.0);
+                ui.label("Download folder");
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(home_short(&self.settings.download_dir)).monospace());
+                    if ui.button("Choose…").clicked()
+                        && let Some(p) = (self.env.pick_folder)(&self.settings.download_dir)
+                    {
+                        self.settings.download_dir = p;
                     }
-                }
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Downloads at once");
+                    let s = ui.add(egui::Slider::new(&mut self.settings.max_concurrent, 1..=8));
+                    name_node(ctx, &s, egui::accesskit::Role::Slider, "Downloads at once");
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Connections per download");
+                    let s = ui.add(egui::Slider::new(&mut self.settings.connections, 1..=16));
+                    name_node(ctx, &s, egui::accesskit::Role::Slider, "Connections per download");
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Speed limit (all downloads)");
+                    let mut on = self.settings.speed_limit_mbps > 0;
+                    if ui.checkbox(&mut on, "Limit").changed() {
+                        self.settings.speed_limit_mbps = if on { 5 } else { 0 };
+                    }
+                    if on {
+                        let s = ui.add(egui::DragValue::new(&mut self.settings.speed_limit_mbps).range(1..=1000).suffix(" MB/s"));
+                        name_node(ctx, &s, egui::accesskit::Role::SpinButton, "Speed limit in megabytes per second");
+                    }
+                });
+                ui.checkbox(&mut self.settings.read_clipboard_on_add, "Fill in links from the clipboard when adding");
+                ui.checkbox(&mut self.settings.resume_on_start, "Resume unfinished downloads at start");
+                ui.checkbox(&mut self.settings.notify_on_finish, "Notify me when a download finishes");
+                ui.checkbox(&mut self.settings.keep_awake, "Keep the Mac awake while downloading");
+                ui.horizontal(|ui| {
+                    ui.label("Theme");
+                    for (th, name) in [(Theme::System, "System"), (Theme::Light, "Light"), (Theme::Dark, "Dark")] {
+                        if ui.radio_value(&mut self.settings.theme, th, name).changed() {
+                            changed = true;
+                        }
+                    }
+                });
             });
             ui.add_space(4.0);
             if ui.button("Done").clicked() {
@@ -1247,10 +1310,14 @@ impl App {
         }
     }
 
+    fn small_dialog_open(&self) -> bool {
+        self.new_link.is_some() || self.verify.is_some()
+    }
+
     fn shortcuts(&mut self, ctx: &egui::Context) {
         use egui::{Key, KeyboardShortcut as K, Modifiers as M};
         let pressed = |m: M, k: Key| ctx.input_mut(|i| i.consume_shortcut(&K::new(m, k)));
-        if self.add.is_some() || self.settings_open || self.confirm.is_some() {
+        if self.add.is_some() || self.settings_open || self.confirm.is_some() || self.small_dialog_open() {
             return;
         }
         if pressed(M::COMMAND, Key::N) {
@@ -1306,6 +1373,129 @@ impl App {
                 self.selected = Some(vis[n]);
                 self.scroll_to = Some(n);
             }
+        }
+    }
+
+    // ------------------------------------------------------------ new link and checksum
+
+    /// Continue a download from a fresh link (the old one expired). The part file stays; the
+    /// engine checks the validators and size, and starts over if the file is not the same.
+    pub fn replace_url(&mut self, id: u64, url: &str) -> bool {
+        let Ok(u) = url::Url::parse(url) else { return false };
+        if !matches!(u.scheme(), "http" | "https") {
+            return false;
+        }
+        if let Some(e) = self.entries.iter().find(|e| e.item.lock().unwrap().id == id) {
+            let mut it = e.item.lock().unwrap();
+            it.url = u.to_string();
+            it.retries = 0;
+            it.retry_at = None;
+            it.note = None;
+            it.cookie = None;
+            it.state = State::Queued;
+            return true;
+        }
+        false
+    }
+
+    fn new_link_dialog(&mut self, ctx: &egui::Context) {
+        let Some(mut d) = self.new_link.take() else { return };
+        let Some(it) = self.find(d.id) else { return };
+        let t = tok(ctx.global_style().visuals.dark_mode);
+        let valid = url::Url::parse(d.text.trim()).is_ok_and(|u| matches!(u.scheme(), "http" | "https"));
+        let (mut go, mut cancel) = (false, false);
+        let modal = egui::Modal::new(egui::Id::new("new_link")).frame(dialog_frame(ctx)).show(ctx, |ui| {
+            ui.set_width(480.0);
+            ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
+            dialog_node(ctx, ui, "New link");
+            ui.label(RichText::new("New link").size(18.0).color(t.text));
+            ui.label(RichText::new(format!("Paste a fresh link for {}. The part already downloaded is kept when it is the same file.", it.filename)).color(t.weak));
+            let r = ui.add(egui::TextEdit::singleline(&mut d.text).hint_text("https://").desired_width(f32::INFINITY));
+            name_node(ctx, &r, egui::accesskit::Role::TextInput, "New link address");
+            r.request_focus();
+            ui.horizontal(|ui| {
+                if ui.button("Cancel").clicked() {
+                    cancel = true;
+                }
+                if ui.add_enabled(valid, egui::Button::new(RichText::new("Continue Download").color(Color32::WHITE)).fill(t.accent)).clicked() {
+                    go = true;
+                }
+            });
+        });
+        let enter = valid && ctx.input(|i| i.key_pressed(egui::Key::Enter));
+        if go || enter {
+            self.replace_url(d.id, d.text.trim());
+        } else if cancel || modal.should_close() {
+        } else {
+            self.new_link = Some(d);
+        }
+    }
+
+    fn verify_dialog(&mut self, ctx: &egui::Context) {
+        let Some(mut d) = self.verify.take() else { return };
+        let Some(it) = self.find(d.id) else { return };
+        let t = tok(ctx.global_style().visuals.dark_mode);
+        let parsed = crate::verify::parse(&d.text);
+        let outcome = d.result.lock().unwrap().clone();
+        if let Some(r) = &outcome {
+            d.running = false;
+            if let Some(e) = self.entries.iter().find(|e| e.item.lock().unwrap().id == d.id) {
+                let mut g = e.item.lock().unwrap();
+                g.checksum = parsed.as_ref().map(|(h, _)| h.clone());
+                g.verified = match (r, &parsed) {
+                    (Ok((true, _)), Some((_, a))) => Some(format!("ok {}", a.name())),
+                    _ => None,
+                };
+            }
+        }
+        let mut close = false;
+        let modal = egui::Modal::new(egui::Id::new("verify")).frame(dialog_frame(ctx)).show(ctx, |ui| {
+            ui.set_width(480.0);
+            ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
+            dialog_node(ctx, ui, "Verify checksum");
+            ui.label(RichText::new("Verify checksum").size(18.0).color(t.text));
+            ui.label(RichText::new(format!("Paste the SHA-256, SHA-1 or MD5 checksum published for {}.", it.filename)).color(t.weak));
+            let r = ui.add(egui::TextEdit::singleline(&mut d.text).hint_text("Checksum").font(egui::TextStyle::Monospace).desired_width(f32::INFINITY));
+            name_node(ctx, &r, egui::accesskit::Role::TextInput, "Checksum");
+            if !d.running {
+                r.request_focus();
+            }
+            if r.changed() {
+                *d.result.lock().unwrap() = None;
+            }
+            let status = match (&outcome, d.running, &parsed) {
+                (_, true, _) => ("Checking the file…".to_string(), t.weak),
+                (Some(Ok((true, a))), _, _) => (format!("✓ The file matches ({a})."), t.done),
+                (Some(Ok((false, _))), _, _) => ("✗ Does not match. The file may be damaged, or it is not the file this checksum belongs to.".to_string(), t.fail),
+                (Some(Err(e)), _, _) => (format!("Could not read the file: {e}"), t.fail),
+                (None, _, None) if !d.text.trim().is_empty() => ("That is not a SHA-256, SHA-1 or MD5 checksum.".to_string(), t.fail),
+                _ => (String::new(), t.weak),
+            };
+            let sr = ui.label(RichText::new(&status.0).color(status.1));
+            if !status.0.is_empty() {
+                name_node(ctx, &sr, egui::accesskit::Role::Label, &status.0);
+            }
+            ui.horizontal(|ui| {
+                if ui.button("Close").clicked() {
+                    close = true;
+                }
+                if ui.add_enabled(parsed.is_some() && !d.running, egui::Button::new(RichText::new("Verify").color(Color32::WHITE)).fill(t.accent)).clicked() {
+                    let (hex, algo) = parsed.clone().unwrap();
+                    let path = Self::final_path(&it);
+                    let slot = d.result.clone();
+                    let ctx2 = ctx.clone();
+                    d.running = true;
+                    *slot.lock().unwrap() = None;
+                    std::thread::spawn(move || {
+                        let r = crate::verify::hash_file(&path, algo).map(|got| (got == hex, algo.name().to_string())).map_err(|e| e.to_string());
+                        *slot.lock().unwrap() = Some(r);
+                        ctx2.request_repaint();
+                    });
+                }
+            });
+        });
+        if running_or_open(close, modal.should_close(), d.running) {
+            self.verify = Some(d);
         }
     }
 
@@ -1376,7 +1566,7 @@ impl App {
     fn menu_actions(&mut self, ctx: &egui::Context) {
         use crate::menu::MenuAction;
         for a in crate::menu::drain() {
-            let dialog_open = self.add.is_some() || self.settings_open || self.confirm.is_some() || self.quit_confirm;
+            let dialog_open = self.add.is_some() || self.settings_open || self.confirm.is_some() || self.quit_confirm || self.small_dialog_open();
             match a {
                 MenuAction::Quit => {
                     if self.request_quit() {
@@ -1484,6 +1674,8 @@ impl App {
             self.settings_dialog(ctx);
         }
         self.confirm_dialog(ctx);
+        self.new_link_dialog(ctx);
+        self.verify_dialog(ctx);
         self.quit_dialog(ctx);
         self.save_on_change();
         self.save_if_changed(false);
@@ -1522,6 +1714,16 @@ impl App {
             ui.painter().galley(sr.min, g, t.text);
             let sresp = ui.interact(sr, egui::Id::new("status_speed"), Sense::hover());
             name_node(&ui.ctx().clone(), &sresp, egui::accesskit::Role::Label, &format!("Total speed {sp}"));
+        }
+        if self.settings.speed_limit_mbps > 0 && !short {
+            let text = format!("Limited to {} MB/s", self.settings.speed_limit_mbps);
+            let g = ui.painter().layout_no_wrap(text.clone(), FontId::proportional(12.5), t.weak);
+            let lr = Rect::from_min_size(Pos2::new(right - g.size().x, cy - g.size().y / 2.0), g.size());
+            right = lr.left() - 16.0;
+            ui.painter().galley(lr.min, g, t.weak);
+            let lresp = ui.interact(lr, egui::Id::new("status_limit"), Sense::hover());
+            name_node(&ui.ctx().clone(), &lresp, egui::accesskit::Role::Label, &text);
+            lresp.on_hover_text("All downloads together stay under this speed. Change it in Settings.");
         }
         if self.awake_wanted() && !short {
             let g = ui.painter().layout_no_wrap("☀ Keeping Mac awake".to_string(), FontId::proportional(12.5), t.weak);
@@ -1611,6 +1813,11 @@ fn name_node(ctx: &egui::Context, r: &egui::Response, role: egui::accesskit::Rol
 /// The frame of every dialog: 24 points of room on all sides (spec section 6).
 fn dialog_frame(ctx: &egui::Context) -> egui::Frame {
     egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(24))
+}
+
+/// Keep a dialog open unless it was closed (a running check keeps it open).
+fn running_or_open(close: bool, esc: bool, running: bool) -> bool {
+    !(close || esc) || running
 }
 
 fn dialog_node(ctx: &egui::Context, ui: &egui::Ui, name: &str) {

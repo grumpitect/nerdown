@@ -266,3 +266,213 @@ fn a_full_disk_pauses_the_download_instead_of_failing_it() {
     drop(g);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+// ---------------------------------------------------------------- multi connection
+
+fn big_body() -> Vec<u8> {
+    (0..3_000_000u32).map(|i| ((i * 7 + i / 251) % 253) as u8).collect()
+}
+
+/// A server that honours `Range: bytes=a-b`, counts requests and can throttle each response.
+fn range_server(gap_ms: u64) -> (u16, Arc<Mutex<Vec<String>>>) {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let lg = log.clone();
+    std::thread::spawn(move || {
+        let data = Arc::new(big_body());
+        for s in l.incoming() {
+            let mut s = s.unwrap();
+            let data = data.clone();
+            let lg = lg.clone();
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 4096];
+                let n = s.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                let range = req.lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("range: bytes=").map(String::from));
+                lg.lock().unwrap().push(range.clone().unwrap_or_else(|| "none".into()));
+                let total = data.len();
+                let (st, en) = match &range {
+                    Some(r) => {
+                        let (a, b) = r.trim().split_once('-').unwrap();
+                        (a.parse::<usize>().unwrap(), if b.is_empty() { total - 1 } else { b.parse().unwrap() })
+                    }
+                    None => (0, total - 1),
+                };
+                let head = if range.is_some() {
+                    format!("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {st}-{en}/{total}\r\nContent-Length: {}\r\nETag: \"v1\"\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n", en - st + 1)
+                } else {
+                    format!("HTTP/1.1 200 OK\r\nContent-Length: {total}\r\nETag: \"v1\"\r\nAccept-Ranges: bytes\r\nContent-Disposition: attachment; filename=\"f.bin\"\r\nConnection: close\r\n\r\n")
+                };
+                if s.write_all(head.as_bytes()).is_err() {
+                    return;
+                }
+                if range.is_none() {
+                    return; // the client only wanted the headers
+                }
+                for chunk in data[st..=en].chunks(65_536) {
+                    if s.write_all(chunk).is_err() {
+                        return;
+                    }
+                    if gap_ms > 0 {
+                        std::thread::sleep(std::time::Duration::from_millis(gap_ms));
+                    }
+                }
+            });
+        }
+    });
+    (port, log)
+}
+
+fn multi_item(port: u16, dir: &std::path::Path, conns: u8) -> Arc<Mutex<Item>> {
+    let it = item(port, dir);
+    it.lock().unwrap().connections = conns;
+    it
+}
+
+#[test]
+fn several_connections_fetch_pieces_in_parallel_and_the_file_is_exact() {
+    let dir = tmpdir("multi");
+    let (port, log) = range_server(0);
+    let it = multi_item(port, &dir, 4);
+    run(it.clone(), Arc::new(AtomicBool::new(false)));
+    assert_eq!(it.lock().unwrap().state, State::Done);
+    assert_eq!(std::fs::read(dir.join("f.bin")).unwrap(), big_body());
+    let ranged = log.lock().unwrap().iter().filter(|r| *r != "none").count();
+    assert!(ranged >= 4, "expected several ranged requests, got {:?}", log.lock().unwrap());
+    assert!(it.lock().unwrap().segments.is_empty(), "pieces are forgotten once done");
+    assert!(!dir.join("f.bin.1.part").exists());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_stopped_multi_download_resumes_from_saved_pieces_even_after_a_crash() {
+    let dir = tmpdir("multikill");
+    let (port, _log) = range_server(3);
+    let it = multi_item(port, &dir, 4);
+    let stop = Arc::new(AtomicBool::new(false));
+    let (i2, s2) = (it.clone(), stop.clone());
+    let h = std::thread::spawn(move || run(i2, s2));
+    // Let it get part way, then cut it off like a kill: no tidy-up.
+    for _ in 0..200 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let g = it.lock().unwrap();
+        if g.downloaded > 600_000 {
+            break;
+        }
+    }
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    h.join().unwrap();
+    let saved = serde_json::to_string(&*it.lock().unwrap()).unwrap();
+    let mut back: Item = serde_json::from_str(&saved).unwrap();
+    assert!(!back.segments.is_empty() && back.segments.iter().any(|s| s.pos > s.start), "progress is saved with the item");
+    // A save made a moment earlier than the last write is behind the file, never ahead: step one piece back.
+    if let Some(s) = back.segments.iter_mut().find(|s| s.pos > s.start + 1000) {
+        s.pos -= 1000;
+    }
+    assert!(back.segments.iter().all(|s| s.pos <= s.end));
+    back.state = State::Queued;
+    back.connections = 4;
+    let it2 = Arc::new(Mutex::new(back));
+    run(it2.clone(), Arc::new(AtomicBool::new(false)));
+    assert_eq!(it2.lock().unwrap().state, State::Done);
+    assert_eq!(std::fs::read(dir.join("f.bin")).unwrap(), big_body(), "bytes identical after resume");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_speed_limit_slows_every_connection_together() {
+    let dir = tmpdir("limit");
+    let (port, _) = range_server(0);
+    let it = multi_item(port, &dir, 4);
+    let lim = Arc::new(nerdload::engine::Limiter::default());
+    lim.set(2_000_000); // 3 MB at 2 MB/s: about 1.5 s, not instant
+    it.lock().unwrap().limiter = Some(lim);
+    let t = std::time::Instant::now();
+    run(it.clone(), Arc::new(AtomicBool::new(false)));
+    let took = t.elapsed().as_secs_f64();
+    assert_eq!(it.lock().unwrap().state, State::Done);
+    assert!(took > 1.0 && took < 6.0, "took {took}s");
+    assert_eq!(std::fs::read(dir.join("f.bin")).unwrap(), big_body());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_file_that_changes_under_a_multi_download_starts_over_instead_of_mixing_bytes() {
+    let dir = tmpdir("multichange");
+    let (port, _) = range_server(0);
+    let it = multi_item(port, &dir, 4);
+    {
+        // Pretend an older run saved pieces for a different file: wrong validator, so the server (which
+        // answers 206 only when it likes) is not the issue; a wrong-size part file resets the pieces.
+        let mut g = it.lock().unwrap();
+        g.total = Some(3_000_000);
+        g.segments = vec![nerdload::engine::Seg { start: 0, end: 3_000_000, pos: 1_500_000 }];
+    }
+    std::fs::write(dir.join("f.bin.1.part"), b"short").unwrap();
+    run(it.clone(), Arc::new(AtomicBool::new(false)));
+    assert_eq!(it.lock().unwrap().state, State::Done);
+    assert_eq!(std::fs::read(dir.join("f.bin")).unwrap(), big_body());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The child half of the kill -9 test: downloads slowly and saves its item to a file every 50 ms,
+/// like the app does. Only runs when the parent sets NL_CHILD_DIR; otherwise it does nothing.
+#[test]
+fn kill9_child() {
+    let Ok(dir) = std::env::var("NL_CHILD_DIR") else { return };
+    let port: u16 = std::env::var("NL_CHILD_PORT").unwrap().parse().unwrap();
+    let dir = std::path::PathBuf::from(dir);
+    let it = multi_item(port, &dir, 4);
+    let saver = it.clone();
+    let state = dir.join("state.json");
+    std::thread::spawn(move || loop {
+        let json = serde_json::to_string(&*saver.lock().unwrap()).unwrap();
+        let tmp = state.with_extension("tmp");
+        std::fs::write(&tmp, json).unwrap();
+        std::fs::rename(&tmp, &state).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    });
+    run(it, Arc::new(AtomicBool::new(false)));
+}
+
+#[test]
+fn a_real_kill_minus_9_loses_nothing_and_the_resumed_file_is_exact() {
+    let dir = tmpdir("kill9");
+    let (port, _) = range_server(4);
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["kill9_child", "--exact", "--nocapture", "--test-threads=1"])
+        .env("NL_CHILD_DIR", &dir)
+        .env("NL_CHILD_PORT", port.to_string())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let state = dir.join("state.json");
+    let mut got = 0;
+    for _ in 0..300 {
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        if let Ok(j) = std::fs::read_to_string(&state)
+            && let Ok(it) = serde_json::from_str::<Item>(&j)
+        {
+            got = it.segments.iter().map(|s| s.pos - s.start).sum::<u64>();
+            if got > 700_000 {
+                break;
+            }
+        }
+    }
+    assert!(got > 700_000, "child made no progress ({got})");
+    let kill = std::process::Command::new("kill").args(["-9", &child.id().to_string()]).status().unwrap();
+    assert!(kill.success());
+    let _ = child.wait();
+    assert!(!dir.join("f.bin").exists(), "killed before finishing");
+    let mut back: Item = serde_json::from_str(&std::fs::read_to_string(&state).unwrap()).unwrap();
+    assert!(back.segments.iter().any(|s| s.pos > s.start), "pieces were saved before the kill");
+    back.state = State::Queued;
+    back.connections = 4;
+    let it = Arc::new(Mutex::new(back));
+    run(it.clone(), Arc::new(AtomicBool::new(false)));
+    assert_eq!(it.lock().unwrap().state, State::Done);
+    assert_eq!(std::fs::read(dir.join("f.bin")).unwrap(), big_body(), "identical bytes after kill -9 and resume");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

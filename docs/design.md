@@ -335,3 +335,16 @@ The window follows docs/mockups/option-a-spec.md (sections 2 to 15, 18, 19). Whe
 - Disk space: below the file size plus 64 MB the download pauses (not fails) and the row says how much to free.
 - Keep-awake uses `caffeinate -i -w <our pid>` while something downloads (setting, default on); status bar shows it.
 - Notifications need the installed bundle (no-op in `cargo run`); rows already done at launch stay quiet. Dock badge = active count.
+
+## Phase 3: speed and recovery (2026-12-15)
+- Multi connection: when the server sends `Accept-Ranges: bytes` and the file is at least 512 KB, the file is cut into pieces
+  (at least 256 KB, about 4 per connection). Up to N connections (Settings, 1 to 16, default 8) take pieces and write at their own
+  offset of one preallocated `.part` file. Each piece's position is saved with the item (`segments`), so a crash or `kill -9`
+  resumes every piece where it stopped. A saved position is never ahead of the bytes in the file after a process kill
+  (the OS keeps written pages); after power loss the file is synced every 5 seconds. A wrong sized part file resets the pieces;
+  a server that answers 200 to a range request means the file changed, so the pieces and part file are dropped and it starts over.
+- One global speed limit (Settings, MB/s, 0 = none) shared by every connection; the status bar says "Limited to N MB/s". There is
+  no per row limit.
+- Expired link (401, 403, 410): the row menu offers "New Link…", which keeps the part file and lets the engine revalidate.
+- Verify Checksum…: SHA-256, SHA-1 or MD5, chosen from the pasted length; a match is remembered and shown as "Verified" on the row.
+- Settings scrolls when the window is short; Done stays visible. A contrast test pins readable text and control edges in both themes.

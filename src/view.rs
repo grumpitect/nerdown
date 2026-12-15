@@ -356,6 +356,9 @@ pub fn describe(it: &Item, now: Instant, narrow: bool) -> RowView {
                     None => home_short(&it.dir),
                 }
             };
+            if let Some(ok) = it.verified.as_deref().filter(|v| v.starts_with("ok")) {
+                v.detail = format!("{} · {}", v.detail, ok.replace("ok ", "Verified "));
+            }
         }
     }
     if let Some(n) = &it.note
@@ -364,6 +367,11 @@ pub fn describe(it: &Item, now: Instant, narrow: bool) -> RowView {
         v.detail = format!("{} · {n}", v.detail);
     }
     v
+}
+
+/// Whether a failure means the link itself has gone bad (a new link can continue the file).
+pub fn link_expired(e: &str) -> bool {
+    ["401", "403", "410"].iter().any(|c| e.starts_with(&format!("server replied {c}")))
 }
 
 /// A small grey tag for files that install or run software.
@@ -590,6 +598,15 @@ mod tests {
         d.downloaded = 132_400_000;
         let v = describe(&d, Instant::now(), false);
         assert_eq!((v.primary, v.secondary, v.bar), (Act::Open, Some(Act::ShowInFinder), None));
+    }
+
+    #[test]
+    fn expired_links_are_recognised_and_verified_rows_say_so() {
+        assert!(link_expired("server replied 403 Forbidden") && link_expired("server replied 410 Gone"));
+        assert!(!link_expired("server replied 404 Not Found") && !link_expired("request failed: dns"));
+        let mut d = item("a.iso", State::Done);
+        d.verified = Some("ok SHA-256".into());
+        assert!(describe(&d, Instant::now(), false).detail.ends_with("Verified SHA-256"));
     }
 
     #[test]

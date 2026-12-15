@@ -348,3 +348,143 @@ fn installers_are_tagged_and_a_full_disk_row_says_what_to_do() {
     h.get_by_label("Resume big.iso");
     cleanup("p2rows");
 }
+
+#[test]
+fn an_expired_link_can_be_replaced_and_the_row_queues_again() {
+    let f = item(1, "a.iso", State::Failed("server replied 403 Forbidden".into()));
+    let mut h = harness("newlink", 900.0, 560.0, vec![f, item(2, "b.iso", State::Done)], Env::test());
+    // Only the expired row offers it.
+    h.get_by_label("More actions for b.iso").click();
+    h.run();
+    assert!(h.query_by_label("New Link…").is_none());
+    h.key_press(egui::Key::Escape);
+    h.run();
+    h.get_by_label("More actions for a.iso").click();
+    h.run();
+    h.get_by_label("New Link…").click();
+    h.run();
+    h.get_by_label("New link address").type_text("not a link");
+    h.run();
+    assert!(egui_kittest::kittest::NodeT::accesskit_node(&h.get_by_label("Continue Download")).is_disabled(), "an invalid link cannot be used");
+    h.get_by_label("New link address").type_text(" and more");
+    h.get_by_label("New link address").focus();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.get_by_label("New link address").type_text("https://example.com/fresh/a.iso");
+    h.run();
+    h.get_by_label("Continue Download").click();
+    h.run();
+    let it = h.state().items().into_iter().find(|i| i.id == 1).unwrap();
+    assert_eq!(it.state, State::Queued);
+    assert_eq!(it.url, "https://example.com/fresh/a.iso");
+    cleanup("newlink");
+}
+
+#[test]
+fn verifying_a_checksum_reports_a_match_and_remembers_it() {
+    let dir = std::env::temp_dir().join(format!("nerdload-verify-ui-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a.iso"), b"abc").unwrap();
+    let mut it = item(1, "a.iso", State::Done);
+    it.dir = dir.clone();
+    it.downloaded = 3;
+    let mut h = harness("verify", 900.0, 560.0, vec![it], Env::test());
+    h.get_by_label("More actions for a.iso").click();
+    h.run();
+    h.get_by_label("Verify Checksum…").click();
+    h.run();
+    h.get_by_label("Checksum").type_text("0000");
+    h.run();
+    h.get_by_label_contains("not a SHA-256");
+    h.get_by_label("Checksum").focus();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.get_by_label("Checksum").type_text("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    h.run();
+    h.get_by_label("Verify").click();
+    for _ in 0..100 {
+        h.run();
+        if h.query_by_label_contains("The file matches").is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    h.get_by_label_contains("✓ The file matches (SHA-256)");
+    assert_eq!(h.state().items()[0].verified.as_deref(), Some("ok SHA-256"));
+    // A wrong checksum is reported, never "verified".
+    h.get_by_label("Checksum").focus();
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.get_by_label("Checksum").type_text(&"0".repeat(64));
+    h.run();
+    h.get_by_label("Verify").click();
+    for _ in 0..100 {
+        h.run();
+        if h.query_by_label_contains("Does not match").is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    h.get_by_label_contains("Does not match");
+    assert_eq!(h.state().items()[0].verified, None);
+    cleanup("verify");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_status_bar_names_the_speed_limit_only_while_one_is_set() {
+    let mut h = harness("limit", 900.0, 560.0, vec![downloading(1, "a.iso")], Env::test());
+    assert!(h.query_by_label_contains("Limited to").is_none());
+    h.state_mut().settings_mut().speed_limit_mbps = 5;
+    h.run();
+    h.get_by_label("Limited to 5 MB/s");
+    h.state_mut().settings_mut().speed_limit_mbps = 0;
+    h.run();
+    assert!(h.query_by_label_contains("Limited to").is_none());
+    cleanup("limit");
+}
+
+#[test]
+fn a_multi_connection_row_shows_its_connection_chip_in_both_themes() {
+    for dark in [true, false] {
+        let mut it = downloading(1, "big.iso");
+        it.connections = 8;
+        it.segments = vec![nerdload::engine::Seg { start: 0, end: 10, pos: 5 }];
+        let mut h = harness("chip", 900.0, 560.0, vec![it], Env::test());
+        h.ctx.set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
+        h.run();
+        h.get_by_label("big.iso, Downloading, 58 percent, 15 min left");
+    }
+    cleanup("chip");
+}
+
+/// WCAG contrast ratio of two colours.
+fn contrast(a: egui::Color32, b: egui::Color32) -> f64 {
+    fn lum(c: egui::Color32) -> f64 {
+        let f = |v: u8| {
+            let v = v as f64 / 255.0;
+            if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * f(c.r()) + 0.7152 * f(c.g()) + 0.0722 * f(c.b())
+    }
+    let (x, y) = (lum(a), lum(b));
+    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+
+#[test]
+fn both_themes_keep_text_and_control_edges_readable() {
+    for dark in [true, false] {
+        let t = nerdload::app::tok(dark);
+        let name = if dark { "dark" } else { "light" };
+        for (bgname, bg) in [("bg", t.bg), ("bg2", t.bg2), ("sel", t.sel), ("hover", t.hover)] {
+            for (fgname, fg) in [("text", t.text), ("weak", t.weak), ("paused", t.paused), ("done", t.done), ("fail", t.fail), ("accent", t.accent)] {
+                let r = contrast(fg, bg);
+                assert!(r >= 4.5, "{name}: {fgname} on {bgname} is only {r:.2}:1");
+            }
+            // A button edge must be visible (3:1) against the surface it sits on.
+            let r = contrast(t.bline, bg);
+            assert!(r >= 3.0, "{name}: button edge on {bgname} is only {r:.2}:1");
+        }
+        assert!(contrast(t.onaccent, t.accent) >= 4.5, "{name}: label on the accent button");
+        assert!(contrast(t.fail_ink, t.fail_soft) >= 4.5, "{name}: failed text on its tint");
+        assert!(contrast(t.text, t.field) >= 7.0, "{name}: typed text in a field");
+        assert!(contrast(t.weak, t.bg3) >= 4.5, "{name}: chip text on its chip");
+    }
+}

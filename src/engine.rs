@@ -23,6 +23,51 @@ pub enum State {
     Failed(String),
 }
 
+/// One piece of a multi-connection download: bytes `start..end` of the file, filled up to `pos`.
+/// Saved with the item, so a crash or `kill -9` resumes each piece where it stopped.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Seg {
+    pub start: u64,
+    pub end: u64,
+    pub pos: u64,
+}
+
+/// One global speed limit shared by every connection of every download (bytes a second, 0 = none).
+#[derive(Debug, Default)]
+pub struct Limiter {
+    bps: std::sync::atomic::AtomicU64,
+    next: Mutex<Option<Instant>>,
+}
+
+impl Limiter {
+    pub fn set(&self, bytes_per_sec: u64) {
+        self.bps.store(bytes_per_sec, Ordering::Relaxed);
+    }
+    pub fn get(&self) -> u64 {
+        self.bps.load(Ordering::Relaxed)
+    }
+    /// Call after reading `n` bytes: sleeps long enough to keep the total under the limit.
+    pub fn take(&self, n: usize) {
+        let bps = self.get();
+        if bps == 0 {
+            return;
+        }
+        let wait = {
+            let mut next = self.next.lock().unwrap_or_else(|e| e.into_inner());
+            let now = Instant::now();
+            let at = next.map_or(now, |t| t.max(now));
+            *next = Some(at + Duration::from_secs_f64(n as f64 / bps as f64));
+            at.saturating_duration_since(now)
+        };
+        if !wait.is_zero() {
+            std::thread::sleep(wait.min(Duration::from_secs(2)));
+        }
+    }
+}
+
+/// Files smaller than this always use one connection; pieces are never smaller.
+pub const SEG_MIN: u64 = 256 * 1024;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Item {
     pub id: u64,
@@ -45,6 +90,19 @@ pub struct Item {
     /// When it finished, in seconds since 1970 (shown as "Today 14:02").
     #[serde(default)]
     pub finished_at: Option<u64>,
+    /// Pieces of a multi-connection download (empty for a single connection).
+    #[serde(default)]
+    pub segments: Vec<Seg>,
+    /// What the user pasted to check the finished file against, and the outcome.
+    #[serde(default)]
+    pub checksum: Option<String>,
+    #[serde(default)]
+    pub verified: Option<String>,
+    /// Connections to use (set by the app from Settings; 1 means one).
+    #[serde(skip)]
+    pub connections: u8,
+    #[serde(skip)]
+    pub limiter: Option<Arc<Limiter>>,
     #[serde(skip)]
     pub speed: f64,
     /// Set when the download paused because the disk is full: how many more bytes it needs.
@@ -80,6 +138,11 @@ impl Item {
             cookie: None,
             user_agent: None,
             finished_at: None,
+            segments: Vec::new(),
+            checksum: None,
+            verified: None,
+            connections: 1,
+            limiter: None,
             speed: 0.0,
             need_space: None,
             extra_free_required: 0,
@@ -178,6 +241,9 @@ fn download(item: &Shared, stop: &AtomicBool, stall: Duration) -> Result<bool, S
 
     let mut restarted = false;
     loop {
+        if !item.lock().unwrap().segments.is_empty() {
+            return multi(item, stop, &client);
+        }
         let (part, mut existing, etag, lm, total_before) = {
             let it = item.lock().unwrap();
             (it.part_path(), 0u64, it.etag.clone(), it.last_modified.clone(), it.total)
@@ -270,6 +336,33 @@ fn download(item: &Shared, stop: &AtomicBool, stall: Duration) -> Result<bool, S
             it.downloaded = start;
         }
         let part = item.lock().unwrap().part_path();
+        let conns = item.lock().unwrap().connections as u64;
+        let ranges_ok = h.get(reqwest::header::ACCEPT_RANGES).and_then(|v| v.to_str().ok()).is_some_and(|v| v.contains("bytes"));
+        if let Some(t) = total
+            && !resumed
+            && existing == 0
+            && conns > 1
+            && ranges_ok
+            && t >= SEG_MIN * 2
+        {
+            drop(resp);
+            if let Some(free) = crate::safety::free_space(&dir) {
+                let need = t + MIN_FREE + item.lock().unwrap().extra_free_required;
+                if free < need {
+                    return Err(format!("disk full: {}", need - free));
+                }
+            }
+            let size = (t / (conns * 4)).max(SEG_MIN);
+            let mut segs = Vec::new();
+            let mut at = 0;
+            while at < t {
+                let end = (at + size).min(t);
+                segs.push(Seg { start: at, end, pos: at });
+                at = end;
+            }
+            item.lock().unwrap().segments = segs;
+            return multi(item, stop, &client);
+        }
         // Not enough room: pause with a plain message instead of failing half way.
         if let Some(free) = crate::safety::free_space(&dir) {
             let need = total.map_or(0, |t| t.saturating_sub(start)) + MIN_FREE + item.lock().unwrap().extra_free_required;
@@ -342,6 +435,10 @@ fn stream(
         }
         got += n as u64;
         win_bytes += n as u64;
+        let limiter = item.lock().unwrap().limiter.clone();
+        if let Some(l) = limiter {
+            l.take(n);
+        }
         let el = win_start.elapsed().as_secs_f64();
         let mut it = item.lock().unwrap();
         it.downloaded = got;
@@ -351,6 +448,136 @@ fn stream(
             win_bytes = 0;
         }
     }
+}
+
+/// Download the pieces of `item.segments` with several connections, each writing at its own
+/// offset of one preallocated file. Returns like `download`: Ok(true) done, Ok(false) stopped.
+fn multi(item: &Shared, stop: &AtomicBool, client: &Client) -> Result<bool, String> {
+    use std::os::unix::fs::FileExt;
+    let (url, part, referer, cookie, agent, etag, lm, total, limiter, conns, dir) = {
+        let it = item.lock().unwrap();
+        (
+            it.url.clone(), it.part_path(), it.referer.clone(), it.cookie.clone(), it.user_agent.clone(),
+            it.etag.clone(), it.last_modified.clone(), it.total.unwrap_or(0), it.limiter.clone(), it.connections.max(1) as usize,
+            it.dir.clone(),
+        )
+    };
+    // A missing or wrong-sized part file means the saved positions mean nothing.
+    let len_ok = fs::metadata(&part).map(|m| m.len() == total).unwrap_or(false);
+    if !len_ok {
+        for s in item.lock().unwrap().segments.iter_mut() {
+            s.pos = s.start;
+        }
+    }
+    let file = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&part).map_err(|e| format!("cannot open file: {e}"))?;
+    if !len_ok {
+        file.set_len(total).map_err(|e| if e.raw_os_error() == Some(28) { format!("disk full: {MIN_FREE}") } else { format!("cannot open file: {e}") })?;
+    }
+    item.lock().unwrap().retries = 0;
+    let n = item.lock().unwrap().segments.len();
+    let claimed: Vec<AtomicBool> = (0..n).map(|_| AtomicBool::new(false)).collect();
+    let local_stop = AtomicBool::new(false);
+    let error: Mutex<Option<String>> = Mutex::new(None);
+    let should_stop = || stop.load(Ordering::Relaxed) || local_stop.load(Ordering::Relaxed);
+    let fail = |e: String| {
+        let mut g = error.lock().unwrap();
+        if g.is_none() {
+            *g = Some(e);
+        }
+        local_stop.store(true, Ordering::Relaxed);
+    };
+
+    std::thread::scope(|sc| {
+        let mut handles = Vec::new();
+        for _ in 0..conns.min(n).max(1) {
+            handles.push(sc.spawn(|| {
+                let mut buf = vec![0u8; 64 * 1024];
+                let mut last_sync = Instant::now();
+                loop {
+                    if should_stop() {
+                        return;
+                    }
+                    // Take the next piece nobody has and that is not finished.
+                    let Some(i) = (0..n).find(|&i| {
+                        let done = { let it = item.lock().unwrap(); it.segments[i].pos >= it.segments[i].end };
+                        !done && claimed[i].compare_exchange(false, true, Ordering::AcqRel, Ordering::Relaxed).is_ok()
+                    }) else { return };
+                    let (pos, end) = { let it = item.lock().unwrap(); (it.segments[i].pos, it.segments[i].end) };
+                    let mut req = client.get(&url).header(RANGE, format!("bytes={pos}-{}", end - 1));
+                    if let Some(v) = &referer { req = req.header(REFERER, v); }
+                    if let Some(v) = &cookie { req = req.header(COOKIE, v); }
+                    if let Some(v) = &agent { req = req.header(USER_AGENT, v); }
+                    if let Some(v) = etag.as_ref().or(lm.as_ref()) { req = req.header(IF_RANGE, v); }
+                    let mut resp = match req.send() {
+                        Ok(r) => r,
+                        Err(e) => return fail(format!("request failed: {e}")),
+                    };
+                    if resp.status() != StatusCode::PARTIAL_CONTENT {
+                        return fail(if resp.status().is_success() { "the file changed on the server".into() } else { format!("server replied {}", resp.status()) });
+                    }
+                    let mut at = pos;
+                    while at < end {
+                        if should_stop() {
+                            file.sync_data().ok();
+                            return;
+                        }
+                        let want = ((end - at) as usize).min(buf.len());
+                        let got = match resp.read(&mut buf[..want]) {
+                            Ok(0) => return fail(format!("connection ended early ({at} of {end} bytes); resume to continue")),
+                            Ok(g) => g,
+                            Err(e) => return fail(format!("read failed: {e}")),
+                        };
+                        if let Err(e) = file.write_all_at(&buf[..got], at) {
+                            return fail(if e.raw_os_error() == Some(28) { format!("disk full: {MIN_FREE}") } else { format!("write failed: {e}") });
+                        }
+                        at += got as u64;
+                        item.lock().unwrap().segments[i].pos = at;
+                        if let Some(l) = &limiter { l.take(got); }
+                        if last_sync.elapsed() >= Duration::from_secs(5) {
+                            file.sync_data().ok();
+                            last_sync = Instant::now();
+                            if crate::safety::free_space(&dir).is_some_and(|f| f < MIN_FREE / 2) {
+                                return fail(format!("disk full: {}", MIN_FREE / 2));
+                            }
+                        }
+                    }
+                }
+            }));
+        }
+        // Report progress until every connection has finished.
+        let mut win = (Instant::now(), 0u64);
+        while handles.iter().any(|h| !h.is_finished()) {
+            std::thread::sleep(Duration::from_millis(100));
+            let mut it = item.lock().unwrap();
+            let got: u64 = it.segments.iter().map(|s| s.pos - s.start).sum();
+            it.downloaded = got;
+            let el = win.0.elapsed().as_secs_f64();
+            if el >= 0.5 {
+                it.speed = (got - win.1) as f64 / el;
+                win = (Instant::now(), got);
+            }
+        }
+    });
+    file.sync_data().ok();
+    let got: u64 = item.lock().unwrap().segments.iter().map(|s| s.pos - s.start).sum();
+    item.lock().unwrap().downloaded = got;
+    if let Some(e) = error.into_inner().unwrap() {
+        if e == "the file changed on the server" {
+            // The saved pieces belong to an older file: start over next time.
+            item.lock().unwrap().segments.clear();
+            let _ = fs::remove_file(&part);
+        }
+        return Err(e);
+    }
+    if stop.load(Ordering::Relaxed) {
+        return Ok(false);
+    }
+    if got != total {
+        return Err(format!("connection ended early ({got} of {total} bytes); resume to continue"));
+    }
+    drop(file);
+    item.lock().unwrap().segments.clear();
+    finish(item, &part).map(|_| true)
 }
 
 /// Move the finished `.part` file to its final, non-colliding name.
