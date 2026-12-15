@@ -348,7 +348,7 @@ fn several_connections_fetch_pieces_in_parallel_and_the_file_is_exact() {
 #[test]
 fn a_stopped_multi_download_resumes_from_saved_pieces_even_after_a_crash() {
     let dir = tmpdir("multikill");
-    let (port, _log) = range_server(3);
+    let (port, _log) = range_server(40);
     let it = multi_item(port, &dir, 4);
     let stop = Arc::new(AtomicBool::new(false));
     let (i2, s2) = (it.clone(), stop.clone());
@@ -357,7 +357,7 @@ fn a_stopped_multi_download_resumes_from_saved_pieces_even_after_a_crash() {
     for _ in 0..200 {
         std::thread::sleep(std::time::Duration::from_millis(20));
         let g = it.lock().unwrap();
-        if g.downloaded > 600_000 {
+        if g.segments.iter().map(|s| s.pos - s.start).sum::<u64>() > 600_000 {
             break;
         }
     }
@@ -439,7 +439,7 @@ fn kill9_child() {
 #[test]
 fn a_real_kill_minus_9_loses_nothing_and_the_resumed_file_is_exact() {
     let dir = tmpdir("kill9");
-    let (port, _) = range_server(4);
+    let (port, _) = range_server(30);
     let mut child = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["kill9_child", "--exact", "--nocapture", "--test-threads=1"])
         .env("NL_CHILD_DIR", &dir)
