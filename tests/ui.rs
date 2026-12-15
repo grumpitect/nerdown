@@ -275,3 +275,25 @@ fn a_finished_row_opens_through_the_swapped_env() {
     let _ = std::fs::remove_dir_all(dir);
     cleanup("open");
 }
+
+#[test]
+fn quitting_with_active_downloads_asks_first() {
+    let mut h = harness("quit", 900.0, 560.0, vec![downloading(1, "a.iso"), downloading(2, "b.iso"), item(3, "c.zip", State::Done)], Env::test());
+    assert!(!h.state_mut().request_quit(), "two active downloads: must ask");
+    h.run();
+    assert!(h.state().is_quit_open());
+    assert!(h.get_all_by_label("Quit nerdload?").count() >= 1);
+    h.get_by_label_contains("2 downloads will pause and resume next time.");
+    h.get_by_label("Keep Downloading").click();
+    h.run();
+    assert!(!h.state().is_quit_open());
+    cleanup("quit");
+}
+
+#[test]
+fn quitting_with_nothing_active_does_not_ask() {
+    let mut h = harness("quitidle", 900.0, 560.0, vec![item(1, "a.zip", State::Done), item(2, "b.zip", State::Paused)], Env::test());
+    assert!(h.state_mut().request_quit());
+    assert!(!h.state().is_quit_open());
+    cleanup("quitidle");
+}

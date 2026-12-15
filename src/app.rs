@@ -219,6 +219,10 @@ pub struct App {
     scroll_y: f32,
     view_h: f32,
     scroll_to: Option<usize>,
+    /// The quit question is open (⌘Q or the close button while downloads are active).
+    quit_confirm: bool,
+    /// The user said Quit: let the close go through.
+    quit_now: bool,
 }
 
 fn dark_of(ui: &egui::Ui) -> bool {
@@ -261,6 +265,8 @@ impl App {
             scroll_y: 0.0,
             view_h: 400.0,
             scroll_to: None,
+            quit_confirm: false,
+            quit_now: false,
         };
         apply_style(ctx);
         app.apply_theme(ctx);
@@ -1259,6 +1265,96 @@ impl App {
         }
     }
 
+    // ------------------------------------------------------------ menu bar and quitting
+
+    /// Downloads that would be interrupted by quitting.
+    pub fn active_count(&self) -> usize {
+        Counts::of(self.items().iter()).active()
+    }
+
+    /// Ask the quit question, or tell the caller to quit at once when nothing is active.
+    /// Returns true when the app may close now.
+    pub fn request_quit(&mut self) -> bool {
+        if self.quit_now || self.active_count() == 0 {
+            return true;
+        }
+        self.quit_confirm = true;
+        false
+    }
+
+    fn close_request(&mut self, ctx: &egui::Context) {
+        if ctx.input(|i| i.viewport().close_requested()) && !self.request_quit() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        }
+    }
+
+    fn menu_actions(&mut self, ctx: &egui::Context) {
+        use crate::menu::MenuAction;
+        for a in crate::menu::drain() {
+            let dialog_open = self.add.is_some() || self.settings_open || self.confirm.is_some() || self.quit_confirm;
+            match a {
+                MenuAction::Quit => {
+                    if self.request_quit() {
+                        self.quit_now = true;
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                }
+                _ if dialog_open => {}
+                MenuAction::AddDownloads => self.open_add(),
+                MenuAction::Settings => self.settings_open = true,
+                MenuAction::Filter => self.focus_filter = true,
+                MenuAction::PauseAll => self.pause_ids(&self.visible_ids()),
+                MenuAction::ResumeAll => self.resume_ids(&self.visible_ids()),
+                MenuAction::ShowInFinder => {
+                    if let Some(id) = self.selected {
+                        self.do_act(Act::ShowInFinder, id);
+                    }
+                }
+            }
+        }
+    }
+
+    fn quit_dialog(&mut self, ctx: &egui::Context) {
+        if !self.quit_confirm {
+            return;
+        }
+        let t = tok(ctx.global_style().visuals.dark_mode);
+        let n = self.active_count();
+        let mut result: Option<bool> = None;
+        let modal = egui::Modal::new(egui::Id::new("quit")).show(ctx, |ui| {
+            ui.set_width(440.0);
+            dialog_node(ctx, ui, "Quit nerdload?");
+            ui.label(RichText::new("Quit nerdload?").size(18.0).color(t.text));
+            ui.add_space(4.0);
+            ui.label(if n == 1 { "1 download will pause and resume next time.".to_string() } else { format!("{n} downloads will pause and resume next time.") });
+            ui.add_space(8.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add(egui::Button::new(RichText::new("Keep Downloading").color(t.onaccent)).fill(t.accent).stroke(Stroke::NONE)).clicked() {
+                    result = Some(false);
+                }
+                if ui.button("Quit").clicked() {
+                    result = Some(true);
+                }
+            });
+        });
+        if modal.should_close() {
+            result = Some(false);
+        }
+        match result {
+            Some(true) => {
+                self.quit_confirm = false;
+                self.quit_now = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            Some(false) => self.quit_confirm = false,
+            None => {}
+        }
+    }
+
+    pub fn is_quit_open(&self) -> bool {
+        self.quit_confirm
+    }
+
     // ------------------------------------------------------------ frame
 
     /// One frame of the whole window. Public so tests can drive it.
@@ -1272,6 +1368,8 @@ impl App {
                 }
             });
         }
+        self.menu_actions(ctx);
+        self.close_request(ctx);
         self.shortcuts(ctx);
         self.read_inbox();
         self.schedule(ctx);
@@ -1299,6 +1397,7 @@ impl App {
             self.settings_dialog(ctx);
         }
         self.confirm_dialog(ctx);
+        self.quit_dialog(ctx);
         self.save_on_change();
         self.save_if_changed(false);
         // Fast while something moves, slow when idle (the background pump does the real work).
@@ -1446,6 +1545,9 @@ impl eframe::App for Shell {
 pub fn start(cc: &eframe::CreationContext<'_>) -> Box<dyn eframe::App> {
     let mut app = App::new(&cc.egui_ctx);
     app.toolbar_inset = 78.0;
+    let menu_ctx = cc.egui_ctx.clone();
+    let menu = crate::menu::install(move || menu_ctx.request_repaint());
+    std::mem::forget(menu); // the menu lives as long as the process
     let app = Arc::new(Mutex::new(app));
     let (worker, ctx) = (app.clone(), cc.egui_ctx.clone());
     std::thread::spawn(move || {

@@ -320,3 +320,11 @@ The window follows docs/mockups/option-a-spec.md (sections 2 to 15, 18, 19). Whe
   `Cancel NAME`, `More actions for NAME`, one summary label per row). Test fonts lack symbols such as the command sign, so the
   harness allows missing glyphs; the real app draws them from system fonts (checked by screenshot).
 - Painted text has no accessibility node of its own, so rows, the status bar and dialogs add nodes by hand (`name_node`).
+
+## Phase 1 slice B: menu bar and quitting (2026-12-15)
+- Native menu through `muda` (src/menu.rs): nerdload, File, View, Download, Window. No Edit menu and no key equivalents for
+  Space, Backspace or the arrows: a menu key equivalent is swallowed before the text field sees it.
+- Cmd+Q and the red close button ask "Quit nerdload?" when downloads are active; otherwise they quit at once. The spec's
+  "close hides the window" is not built: a hidden window cannot be reopened from the Dock until an objc2 reopen hook is
+  proven, which is worse than quit-and-resume.
+- Checked in an isolated bundle: menu titles appear, Quit asks, Quit saves the list and exits.

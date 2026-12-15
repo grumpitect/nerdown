@@ -16,6 +16,9 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 url = "2.5.9"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { version = "0.22", default-features = false }
+
 [dev-dependencies]
 url = "2.5.9"
 egui_kittest = "0.38.0"
