@@ -1144,9 +1144,8 @@ impl App {
             resp.on_hover_text(tip).clicked()
         };
         let file = it.filename.as_str();
-        // With no second button the lone one is centred between the size column and the "..." button.
-        let px = if v.secondary.is_none() { g.prim_x + (g.sec_r - g.prim_x - 92.0) / 2.0 } else { g.prim_x };
-        let pr = Rect::from_min_size(Pos2::new(x0 + px, by), vec2(92.0, 24.0));
+        // The primary button always sits in the same column, with the same size, as on every other row.
+        let pr = Rect::from_min_size(Pos2::new(x0 + g.prim_x, by), vec2(92.0, 24.0));
         let pl = v.primary.label();
         if btn(ui, pr, pl, BtnKind::Primary, v.primary.accessible(file), v.primary.tip()) {
             *act = Some((v.primary, it.id));

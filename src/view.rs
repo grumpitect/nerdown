@@ -358,14 +358,14 @@ pub fn describe(it: &Item, now: Instant, narrow: bool) -> RowView {
                     v.status = "Offline";
                     v.dot = Dot::WeakRing;
                     v.primary = Act::Open;
-                    v.secondary = None; // one button per row; Remove lives in the ... menu
+                    v.secondary = Some(Act::Remove);
                     v.warn = true;
                 }
                 _ => {
                     v.status = "Missing";
                     v.dot = Dot::Paused;
                     v.primary = Act::Redownload;
-                    v.secondary = None; // one button per row; Remove lives in the ... menu
+                    v.secondary = Some(Act::Remove);
                     v.warn = true;
                 }
             }
@@ -667,7 +667,7 @@ mod tests {
         let mut d = item("a.iso", State::Done);
         d.gone = Gone::File;
         let v = describe(&d, Instant::now(), false);
-        assert_eq!((v.status, v.primary, v.secondary, v.warn), ("Missing", Act::Redownload, None, true));
+        assert_eq!((v.status, v.primary, v.secondary, v.warn), ("Missing", Act::Redownload, Some(Act::Remove), true));
         assert!(v.detail.starts_with("The file is no longer in"), "{}", v.detail);
         assert_eq!(describe(&d, Instant::now(), true).detail, "File missing.");
         assert_eq!(Act::Redownload.accessible("a.iso"), "Redownload a.iso");

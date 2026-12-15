@@ -506,7 +506,7 @@ fn a_finished_row_whose_file_was_deleted_says_missing_and_can_be_downloaded_agai
     h.get_by_label_contains("gone.iso, Missing, The file is no longer in");
     h.get_by_label("Open here.iso");
     assert!(h.query_by_label("Open gone.iso").is_none(), "nothing to open");
-    assert!(h.query_by_label("Remove gone.iso").is_none(), "one button on the row, Remove is in the menu");
+    h.get_by_label("Remove gone.iso");
     // The menu does not offer what cannot work.
     h.get_by_label("More actions for gone.iso").click();
     h.run();
@@ -687,19 +687,16 @@ fn a_file_saved_under_another_name_says_so_on_its_row() {
 }
 
 #[test]
-fn the_one_button_on_a_missing_row_is_centred_between_the_size_column_and_the_menu_button() {
+fn the_one_button_on_a_missing_row_lays_out_exactly_like_every_other_primary_button() {
     use nerdload::app::Probe;
     for (tag, w) in [("onebtn900", 900.0), ("onebtn640", 640.0)] {
         let mut env = Env::test();
         env.probe = probe_with(Arc::new(Mutex::new(Probe::NoFile)));
         let mut h = harness(tag, w, 560.0, vec![item(1, "a.iso", State::Paused), item(2, "gone.iso", State::Done)], env);
         h.run();
-        // The action area of a normal row runs from the primary button to the secondary button's right edge.
-        let (resume, cancel) = (h.get_by_label("Resume a.iso").rect(), h.get_by_label("Cancel a.iso").rect());
-        let redo = h.get_by_label("Redownload gone.iso").rect();
-        let area_centre = (resume.left() + cancel.right()) / 2.0;
-        assert!((redo.center().x - area_centre).abs() < 0.6, "{w}: button centre {} vs area centre {area_centre}", redo.center().x);
-        assert!((redo.width() - resume.width()).abs() < 0.6, "same width as Resume");
+        let (resume, redo) = (h.get_by_label("Resume a.iso").rect(), h.get_by_label("Redownload gone.iso").rect());
+        assert!((resume.left() - redo.left()).abs() < 0.6 && (resume.width() - redo.width()).abs() < 0.6, "{w}: {resume:?} vs {redo:?}");
+        assert!((resume.height() - redo.height()).abs() < 0.6, "same height");
         cleanup(tag);
     }
 }

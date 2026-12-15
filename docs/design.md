@@ -367,7 +367,7 @@ Owner call, December 15 2026: move toward macOS sizes. This supersedes the 30 pt
 
 ## Redownload, finished (December 15 2026)
 
-A Missing row carries one button, Redownload (140 wide, no second button); Remove is in the row menu and on Backspace. The Offline row carries one button too, Open. A redownload whose link has died (401, 403, 410) shows New Link… as its one button instead of Retry. A file saved under another name because the name was taken says "Saved as name (1).ext" on its row (a persisted `renamed` flag set by the engine when it finishes). Download > Redownload Missing Files: one missing file starts at once, several ask first, none says "No files are missing." Row menu items fill with the selection colour on hover.
+A Missing row carries Redownload and Remove, laid out exactly like every other row (primary column, secondary column); the Offline row carries Open and Remove. (A one-button version was tried and rejected by the owner.) A redownload whose link has died (401, 403, 410) shows New Link… as its one button instead of Retry. A file saved under another name because the name was taken says "Saved as name (1).ext" on its row (a persisted `renamed` flag set by the engine when it finishes). Download > Redownload Missing Files: one missing file starts at once, several ask first, none says "No files are missing." Row menu items fill with the selection colour on hover.
 
 ## Alignment pass (December 15 2026)
 
@@ -375,4 +375,4 @@ Found by a read-only audit and fixed: the single Redownload button uses the same
 
 ## Alignment pass, leftovers (December 15 2026)
 
-A lone button on a row (Redownload, Open on an offline drive) is centred in the action area, between the size column and the "..." button, not stuck to the Pause and Resume column. Narrow-row icons (x, arrow) and the clear-filter x are drawn lines, and the x sits inside the field. Dialog titles are followed by a 16 pt gap and button rows by 20 pt in every dialog; push buttons are at least 80 wide (interact_size.x); "Saving to:" and its link are 4 apart.
+A lone button on a row (Redownload, Open on an offline drive) lays out exactly like every other primary button: same column, width and height as Pause and Resume (owner call, after centring it was tried and rejected). Narrow-row icons (x, arrow) and the clear-filter x are drawn lines, and the x sits inside the field. Dialog titles are followed by a 16 pt gap and button rows by 20 pt in every dialog; push buttons are at least 80 wide (interact_size.x); "Saving to:" and its link are 4 apart.
