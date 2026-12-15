@@ -2122,6 +2122,7 @@ dependencies = [
  "open",
  "percent-encoding",
  "plist",
+ "png",
  "reqwest",
  "rfd",
  "serde",
