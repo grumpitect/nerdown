@@ -550,3 +550,56 @@ fn a_list_of_only_old_finished_rows_leaves_the_icon_idle() {
     assert_eq!(*seen.lock().unwrap(), vec![Look::Idle]);
     cleanup("dockidle");
 }
+
+#[test]
+fn settings_is_a_grouped_form_that_changes_things_at_once() {
+    let mut h = harness("settings", 900.0, 900.0, vec![item(1, "a.iso", State::Done)], Env::test());
+    h.get_by_label("Settings").click();
+    h.run();
+    for cap in ["DOWNLOADS", "SPEED", "BEHAVIOUR", "APPEARANCE"] {
+        h.get_by_label_contains(cap);
+    }
+    h.get_by_label("Done");
+    for _ in 0..4 {
+        h.run(); // let the dialog settle into its final place before pointing at it
+    }
+    h.get_by_label("Increase Downloads at once").click();
+    h.run();
+    h.run();
+    assert_eq!(h.state().settings().max_concurrent, 4, "3 plus one");
+    h.get_by_label("Decrease Connections per download").click();
+    h.run();
+    assert_eq!(h.state().settings().connections, 7);
+    h.get_by_label("Speed limit: Limit").click();
+    h.run();
+    assert_eq!(h.state().settings().speed_limit_mbps, 5);
+    h.get_by_label("Speed limit: Off").click();
+    h.run();
+    assert_eq!(h.state().settings().speed_limit_mbps, 0);
+    h.get_by_label("Theme: Dark").click();
+    h.run();
+    h.run();
+    assert_eq!(h.state().settings().theme, nerdload::store::Theme::Dark);
+    h.get_by_label("Theme: Light").click();
+    h.run();
+    assert_eq!(h.state().settings().theme, nerdload::store::Theme::Light);
+    // Esc closes it.
+    h.get_by_label("Done").click();
+    h.run();
+    assert!(h.query_by_label("Theme: Dark").is_none());
+    cleanup("settings");
+}
+
+#[test]
+fn return_in_the_cancel_dialog_keeps_the_download_never_deletes_it() {
+    let mut h = harness("returnkeeps", 900.0, 560.0, vec![item(1, "a.iso", State::Paused)], Env::test());
+    h.get_by_label("Cancel a.iso").click();
+    h.run();
+    h.get_by_label("Delete Partial File");
+    h.key_press(egui::Key::Enter);
+    h.run();
+    h.run();
+    assert!(h.query_by_label("Delete Partial File").is_none());
+    assert_eq!(h.state().items().len(), 1, "still there");
+    cleanup("returnkeeps");
+}

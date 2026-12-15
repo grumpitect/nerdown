@@ -356,3 +356,7 @@ The window follows docs/mockups/option-a-spec.md (sections 2 to 15, 18, 19). Whe
   finishes. Amber while downloading, dim full amber when sizes are unknown, grey when paused or only retrying, red when a
   batch ended with a failure (until the window is focused) and full red for a full disk, green for 3 s when the batch ends,
   an empty track when idle. The bundled icon shows the empty track so it never implies a download.
+
+## Settings, macOS style
+
+Settings stays a modal over the window (a separate OS window was tried and rejected: egui does not expose a second window to screen readers). It is a grouped form in the System Settings manner: small caps captions (Downloads, Speed, Behaviour, Appearance), rounded boxes with rows at least 36 pt tall and hairlines between them, the label on the left and the control on the right. Numbers use a stepper (minus, value, plus, 30 pt buttons), the speed limit and theme use a segmented control, the rest stay checkboxes. Changes apply at once; Done or Esc closes it. The filter field has a drawn magnifier and a soft focus ring. Return in the Cancel and Redownload confirmations takes the safe choice, never the delete. The designer's smaller 22 pt controls, 13 pt type, red-free menus and 300 pt alerts were not adopted: the approved option A grid (30 pt controls, 14 pt type, Cancel last in red) wins.

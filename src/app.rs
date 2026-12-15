@@ -823,15 +823,25 @@ impl App {
                 let focused = ctx.memory(|m| m.has_focus(filter_id));
                 let v = ui.visuals_mut();
                 v.extreme_bg_color = t.bg2;
-                v.widgets.inactive.bg_stroke = Stroke::new(1.0, if filtering || focused { t.accent } else { t.line });
+                v.widgets.inactive.bg_stroke = Stroke::new(1.0, if filtering || focused { t.accent } else { t.bline });
                 let r = ui.add_enabled(
                     !empty,
                     egui::TextEdit::singleline(&mut self.filter)
                         .id(filter_id)
-                        .hint_text("Filter  ⌘F")
+                        .hint_text("Filter")
                         .desired_width(fw)
-                        .margin(egui::Margin::symmetric(10, 6)),
+                        .margin(egui::Margin { left: 30, right: 10, top: 6, bottom: 6 }),
                 );
+                // A drawn magnifier, and a soft ring while the field has focus.
+                {
+                    let ink = if focused || filtering { t.text } else { t.weak };
+                    let c0 = Pos2::new(r.rect.left() + 16.0, r.rect.center().y - 1.0);
+                    ui.painter().circle_stroke(c0, 4.5, Stroke::new(1.5, ink));
+                    ui.painter().line_segment([c0 + vec2(3.3, 3.3), c0 + vec2(7.0, 7.0)], Stroke::new(1.5, ink));
+                    if r.has_focus() {
+                        ui.painter().rect_stroke(r.rect.expand(2.0), 9.0, Stroke::new(2.0, t.accent.gamma_multiply(0.4)), egui::StrokeKind::Outside);
+                    }
+                }
                 name_node(ctx, &r, egui::accesskit::Role::SearchInput, "Filter");
                 if filtering {
                     let b = ui.add_sized([24.0, 24.0], egui::Button::new("×").frame(false));
@@ -1341,65 +1351,26 @@ impl App {
         self.add = Some(d);
     }
 
+    /// Settings: a grouped form in a dialog over the window. (A separate OS window was tried: egui
+    /// does not expose a second window to screen readers, so every control would be invisible to
+    /// VoiceOver. The dialog keeps them named.) Changes apply at once; Done or Esc closes it.
     fn settings_dialog(&mut self, ctx: &egui::Context) {
         let t = tok(ctx.global_style().visuals.dark_mode);
         let mut done = false;
         let mut changed = false;
-        let modal = egui::Modal::new(egui::Id::new("settings")).frame(dialog_frame(ctx)).show(ctx, |ui| {
-            ui.set_width(480.0);
-            ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
+        let modal = egui::Modal::new(egui::Id::new("settings")).frame(dialog_frame(ctx).fill(t.bg2)).show(ctx, |ui| {
+            ui.set_width(500.0);
             dialog_node(ctx, ui, "Settings");
             ui.label(RichText::new("Settings").size(18.0).color(t.text));
-            let max_h = (ctx.content_rect().height() - 130.0).max(140.0);
-            egui::ScrollArea::vertical().max_height(max_h).auto_shrink([false, true]).show(ui, |ui| {
-                ui.add_space(6.0);
-                ui.label("Download folder");
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(home_short(&self.settings.download_dir)).monospace());
-                    if ui.button("Choose…").clicked()
-                        && let Some(p) = (self.env.pick_folder)(&self.settings.download_dir)
-                    {
-                        self.settings.download_dir = p;
-                    }
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Downloads at once");
-                    let s = ui.add(egui::Slider::new(&mut self.settings.max_concurrent, 1..=8));
-                    name_node(ctx, &s, egui::accesskit::Role::Slider, "Downloads at once");
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Connections per download");
-                    let s = ui.add(egui::Slider::new(&mut self.settings.connections, 1..=16));
-                    name_node(ctx, &s, egui::accesskit::Role::Slider, "Connections per download");
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Speed limit (all downloads)");
-                    let mut on = self.settings.speed_limit_mbps > 0;
-                    if ui.checkbox(&mut on, "Limit").changed() {
-                        self.settings.speed_limit_mbps = if on { 5 } else { 0 };
-                    }
-                    if on {
-                        let s = ui.add(egui::DragValue::new(&mut self.settings.speed_limit_mbps).range(1..=1000).suffix(" MB/s"));
-                        name_node(ctx, &s, egui::accesskit::Role::SpinButton, "Speed limit in megabytes per second");
-                    }
-                });
-                ui.checkbox(&mut self.settings.read_clipboard_on_add, "Fill in links from the clipboard when adding");
-                ui.checkbox(&mut self.settings.resume_on_start, "Resume unfinished downloads at start");
-                ui.checkbox(&mut self.settings.notify_on_finish, "Notify me when a download finishes");
-                ui.checkbox(&mut self.settings.keep_awake, "Keep the Mac awake while downloading");
-                ui.horizontal(|ui| {
-                    ui.label("Theme");
-                    for (th, name) in [(Theme::System, "System"), (Theme::Light, "Light"), (Theme::Dark, "Dark")] {
-                        if ui.radio_value(&mut self.settings.theme, th, name).changed() {
-                            changed = true;
-                        }
-                    }
-                });
+            egui::ScrollArea::vertical().max_height((ctx.content_rect().height() - 170.0).max(140.0)).auto_shrink([false, true]).show(ui, |ui| {
+                changed |= self.settings_form(ctx, ui, &t);
             });
-            ui.add_space(4.0);
-            if ui.button("Done").clicked() {
-                done = true;
-            }
+            ui.add_space(16.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add(egui::Button::new(RichText::new("Done").color(t.onaccent)).fill(t.accent).stroke(Stroke::NONE)).clicked() {
+                    done = true;
+                }
+            });
         });
         if changed {
             self.apply_theme(ctx);
@@ -1407,6 +1378,107 @@ impl App {
         if done || modal.should_close() {
             self.settings_open = false;
         }
+    }
+
+    /// The grouped form. Returns true when the theme changed.
+    fn settings_form(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, t: &Tok) -> bool {
+        let mut theme_changed = false;
+        ui.spacing_mut().item_spacing = vec2(10.0, 0.0);
+        let dark = ctx.global_style().visuals.dark_mode;
+        let box_fill = if dark { c(0x2A2A2E) } else { t.bg };
+
+        let caption = |ui: &mut egui::Ui, text: &str| {
+            ui.add_space(14.0);
+            ui.label(RichText::new(text).size(12.5).color(t.weak));
+            ui.add_space(6.0);
+        };
+        // One rounded box of rows, 36 pt or taller, a hairline between them.
+        let group = |ui: &mut egui::Ui, rows: Vec<Box<dyn FnOnce(&mut egui::Ui) + '_>>| {
+            egui::Frame::new().fill(box_fill).stroke(Stroke::new(1.0, t.line)).corner_radius(10.0).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let n = rows.len();
+                for (i, row) in rows.into_iter().enumerate() {
+                    ui.allocate_ui_with_layout(vec2(ui.available_width(), 36.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.set_min_height(36.0);
+                        ui.add_space(12.0);
+                        row(ui);
+                    });
+                    if i + 1 < n {
+                        let y = ui.cursor().top();
+                        let r = ui.max_rect();
+                        ui.painter().hline((r.left() + 12.0)..=r.right(), y, Stroke::new(1.0, t.hair));
+                    }
+                }
+            });
+        };
+        // Label on the left, the control on the right.
+        fn split(ui: &mut egui::Ui, label: &str, right: impl FnOnce(&mut egui::Ui)) {
+            ui.label(label);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_space(12.0);
+                right(ui);
+            });
+        }
+
+        let s = &mut self.settings;
+        let pick = &self.env.pick_folder;
+        caption(ui, "DOWNLOADS");
+        group(ui, vec![
+            Box::new(|ui| {
+                split(ui, "Download folder", |ui| {
+                    if ui.button("Choose…").clicked()
+                        && let Some(p) = pick(&s.download_dir)
+                    {
+                        s.download_dir = p;
+                    }
+                    ui.label(RichText::new({ let full = home_short(&s.download_dir); let n = full.chars().count(); if n > 30 { format!("…{}", full.chars().skip(n - 29).collect::<String>()) } else { full } }).color(t.weak));
+                });
+            }),
+        ]);
+        ui.add_space(8.0);
+        let (conc, conns) = (&mut s.max_concurrent, &mut s.connections);
+        group(ui, vec![
+            Box::new(|ui| split(ui, "Downloads at once", |ui| stepper(ctx, ui, t, "Downloads at once", conc, 1, 8))),
+            Box::new(|ui| {
+                split(ui, "Connections per download", |ui| {
+                    let mut v = *conns as usize;
+                    stepper(ctx, ui, t, "Connections per download", &mut v, 1, 16);
+                    *conns = v as u8;
+                })
+            }),
+        ]);
+        caption(ui, "SPEED");
+        let limit = &mut s.speed_limit_mbps;
+        group(ui, vec![Box::new(|ui| {
+            split(ui, "Speed limit (all downloads)", |ui| {
+                let mut on = *limit > 0;
+                if *limit > 0 {
+                    let r = ui.add(egui::DragValue::new(limit).range(1..=1000).suffix(" MB/s"));
+                    name_node(ctx, &r, egui::accesskit::Role::SpinButton, "Speed limit in megabytes per second");
+                }
+                if segmented(ctx, ui, t, &mut on, &[(false, "Off"), (true, "Limit")], "Speed limit") {
+                    *limit = if on { 5 } else { 0 };
+                }
+            });
+        })]);
+        caption(ui, "BEHAVIOUR");
+        let (a, b, cc, d) = (&mut s.read_clipboard_on_add, &mut s.resume_on_start, &mut s.notify_on_finish, &mut s.keep_awake);
+        group(ui, vec![
+            Box::new(|ui| { ui.checkbox(a, "Fill in links from the clipboard when adding"); }),
+            Box::new(|ui| { ui.checkbox(b, "Resume unfinished downloads at start"); }),
+            Box::new(|ui| { ui.checkbox(cc, "Notify me when a download finishes"); }),
+            Box::new(|ui| { ui.checkbox(d, "Keep the Mac awake while downloading"); }),
+        ]);
+        caption(ui, "APPEARANCE");
+        let theme = &mut s.theme;
+        group(ui, vec![Box::new(|ui| {
+            split(ui, "Theme", |ui| {
+                if segmented(ctx, ui, t, theme, &[(Theme::System, "System"), (Theme::Light, "Light"), (Theme::Dark, "Dark")], "Theme") {
+                    theme_changed = true;
+                }
+            });
+        })]);
+        theme_changed
     }
 
     fn confirm_dialog(&mut self, ctx: &egui::Context) {
@@ -1445,8 +1517,8 @@ impl App {
                 });
             });
         });
-        if modal.should_close() {
-            result = Some(false);
+        if modal.should_close() || ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
+            result = Some(false); // Return takes the safe default, never the delete
         }
         match result {
             Some(true) => {
@@ -1487,7 +1559,7 @@ impl App {
                 });
             });
         });
-        if go {
+        if go || ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
             let ids: Vec<u64> = self.entries.iter().filter_map(|e| {
                 let it = e.item.lock().unwrap();
                 (it.state == State::Done && it.gone.is_missing()).then_some(it.id)
@@ -2023,6 +2095,57 @@ fn name_node(ctx: &egui::Context, r: &egui::Response, role: egui::accesskit::Rol
             n.set_label(name.to_string());
         }
     });
+}
+
+/// A number with minus and plus buttons (macOS stepper).
+fn stepper(ctx: &egui::Context, ui: &mut egui::Ui, t: &Tok, name: &str, v: &mut usize, min: usize, max: usize) {
+    // Laid out right to left: plus, then the number, then minus. Ids are named, so two steppers never share one.
+    let id = egui::Id::new(name);
+    let plus = ui.push_id((id, "plus"), |ui| ui.add_sized([30.0, 30.0], egui::Button::new("+"))).inner;
+    name_node(ctx, &plus, egui::accesskit::Role::Button, &format!("Increase {name}"));
+    let val = ui.push_id((id, "value"), |ui| ui.label(RichText::new(v.to_string()).color(t.text))).inner;
+    name_node(ctx, &val, egui::accesskit::Role::Label, &format!("{name}: {v}"));
+    ui.add_space(4.0);
+    let minus = ui.push_id((id, "minus"), |ui| ui.add_sized([30.0, 30.0], egui::Button::new("−"))).inner;
+    name_node(ctx, &minus, egui::accesskit::Role::Button, &format!("Decrease {name}"));
+    if plus.clicked() && *v < max {
+        *v += 1;
+    }
+    if minus.clicked() && *v > min {
+        *v -= 1;
+    }
+}
+
+/// A segmented control (macOS style): a rounded track with the chosen segment raised.
+/// Laid out right to left, so the options are added in reverse. Returns true when the choice changed.
+fn segmented<T: PartialEq + Copy>(ctx: &egui::Context, ui: &mut egui::Ui, t: &Tok, value: &mut T, options: &[(T, &str)], name: &str) -> bool {
+    let dark = ctx.global_style().visuals.dark_mode;
+    let mut changed = false;
+    let font = FontId::proportional(13.5);
+    let widths: Vec<f32> = options.iter().map(|(_, l)| ui.painter().layout_no_wrap(l.to_string(), font.clone(), t.text).size().x + 28.0).collect();
+    let total: f32 = widths.iter().sum::<f32>() + 4.0;
+    let (track, _) = ui.allocate_exact_size(vec2(total, 30.0), Sense::hover());
+    ui.painter().rect_filled(track, 8.0, t.bg3);
+    let mut x = track.left() + 2.0;
+    for ((opt, label), w) in options.iter().zip(widths) {
+        let seg = Rect::from_min_size(Pos2::new(x, track.top() + 2.0), vec2(w, 26.0));
+        let r = ui.interact(seg, egui::Id::new((name, *label)), Sense::click());
+        let on = *opt == *value;
+        if on {
+            ui.painter().rect_filled(seg, 6.0, if dark { c(0x636366) } else { t.bg });
+            ui.painter().rect_stroke(seg, 6.0, Stroke::new(1.0, t.line), egui::StrokeKind::Inside);
+        } else if r.hovered() {
+            ui.painter().rect_filled(seg, 6.0, t.hover);
+        }
+        ui.painter().text(seg.center(), Align2::CENTER_CENTER, label, font.clone(), if on { t.text } else { t.weak });
+        name_node(ctx, &r, egui::accesskit::Role::RadioButton, &format!("{name}: {label}"));
+        if r.clicked() && !on {
+            *value = *opt;
+            changed = true;
+        }
+        x += w;
+    }
+    changed
 }
 
 /// The Settings button: two sliders drawn as lines with ring knobs (24 unit grid, shown at 18 pt),

@@ -11,7 +11,7 @@ fn main() -> eframe::Result {
             .with_fullsize_content_view(true)
             .with_title_shown(false)
             .with_titlebar_shown(false)
-            .with_inner_size([900.0, 560.0])
+            .with_inner_size([900.0, 700.0])
             .with_min_inner_size([640.0, 400.0]),
         persist_window: true,
         ..Default::default()
