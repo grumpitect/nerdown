@@ -653,7 +653,7 @@ impl App {
                 ctx.memory_mut(|m| m.request_focus(filter_id));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let g = ui.add_sized([30.0, 30.0], egui::Button::new("⚙").frame(false));
+                let g = ui.add_sized([38.0, 38.0], egui::Button::new(RichText::new("⚙").size(26.0)).frame(false));
                 name_node(ctx, &g, egui::accesskit::Role::Button, "Settings");
                 if g.on_hover_text("Settings (⌘,)").clicked() {
                     self.settings_open = true;
@@ -1011,8 +1011,9 @@ impl App {
         let mut close = false;
         let mut confirm = false;
         let mut to_settings = false;
-        let modal = egui::Modal::new(egui::Id::new("add")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::new("add")).frame(dialog_frame(ctx)).show(ctx, |ui| {
             ui.set_width(560.0);
+            ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
             dialog_node(ctx, ui, "Add Downloads");
             ui.add_space(2.0);
             ui.label(RichText::new("Add Downloads").size(18.0).color(t.text));
@@ -1113,8 +1114,9 @@ impl App {
         let t = tok(ctx.global_style().visuals.dark_mode);
         let mut done = false;
         let mut changed = false;
-        let modal = egui::Modal::new(egui::Id::new("settings")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::new("settings")).frame(dialog_frame(ctx)).show(ctx, |ui| {
             ui.set_width(480.0);
+            ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
             dialog_node(ctx, ui, "Settings");
             ui.label(RichText::new("Settings").size(18.0).color(t.text));
             ui.add_space(6.0);
@@ -1165,8 +1167,9 @@ impl App {
         let mut result: Option<bool> = None;
         let cancel = act == Act::Cancel;
         let heading = if cancel { "Cancel this download?" } else { "Delete this download?" };
-        let modal = egui::Modal::new(egui::Id::new("confirm")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::new("confirm")).frame(dialog_frame(ctx)).show(ctx, |ui| {
             ui.set_width(440.0);
+            ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
             dialog_node(ctx, ui, heading);
             ui.label(RichText::new(heading).size(18.0).color(t.text));
             ui.add_space(4.0);
@@ -1321,8 +1324,9 @@ impl App {
         let t = tok(ctx.global_style().visuals.dark_mode);
         let n = self.active_count();
         let mut result: Option<bool> = None;
-        let modal = egui::Modal::new(egui::Id::new("quit")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::new("quit")).frame(dialog_frame(ctx)).show(ctx, |ui| {
             ui.set_width(440.0);
+            ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
             dialog_node(ctx, ui, "Quit nerdload?");
             ui.label(RichText::new("Quit nerdload?").size(18.0).color(t.text));
             ui.add_space(4.0);
@@ -1510,6 +1514,11 @@ fn name_node(ctx: &egui::Context, r: &egui::Response, role: egui::accesskit::Rol
     });
 }
 
+/// The frame of every dialog: 24 points of room on all sides (spec section 6).
+fn dialog_frame(ctx: &egui::Context) -> egui::Frame {
+    egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(24))
+}
+
 fn dialog_node(ctx: &egui::Context, ui: &egui::Ui, name: &str) {
     ctx.accesskit_node_builder(ui.id(), |n| {
         n.set_role(egui::accesskit::Role::Dialog);
@@ -1544,7 +1553,7 @@ impl eframe::App for Shell {
 
 pub fn start(cc: &eframe::CreationContext<'_>) -> Box<dyn eframe::App> {
     let mut app = App::new(&cc.egui_ctx);
-    app.toolbar_inset = 78.0;
+    app.toolbar_inset = 92.0;
     let menu_ctx = cc.egui_ctx.clone();
     let menu = crate::menu::install(move || menu_ctx.request_repaint());
     std::mem::forget(menu); // the menu lives as long as the process
