@@ -115,6 +115,8 @@ pub enum Act {
     Cancel,
     Delete,
     ShowInFinder,
+    Redownload,
+    Remove,
 }
 
 /// Marks a hover tip, so the feature map can find every one.
@@ -134,6 +136,8 @@ impl Act {
             Act::Cancel => "Cancel",
             Act::Delete => "Delete…",
             Act::ShowInFinder => "Show in Finder",
+            Act::Redownload => "Redownload",
+            Act::Remove => "Remove",
         }
     }
 
@@ -155,6 +159,8 @@ impl Act {
             Act::Cancel => tip!("Cancel and delete the partial file"),
             Act::Delete => tip!("Delete the partial file and remove from list"),
             Act::ShowInFinder => tip!("Show in Finder (⇧⌘R)"),
+            Act::Redownload => tip!("Download the file again"),
+            Act::Remove => tip!("Remove from the list"),
         }
     }
 }
@@ -342,6 +348,13 @@ pub fn describe(it: &Item, now: Instant, narrow: bool) -> RowView {
             v.primary = Act::Open;
             v.secondary = Some(Act::ShowInFinder);
             v.bar = None;
+            if it.missing {
+                v.status = "Missing";
+                v.dot = Dot::Paused;
+                v.primary = Act::Redownload;
+                v.secondary = Some(Act::Remove);
+                v.warn = true;
+            }
             let size = fmt_bytes(it.downloaded.max(it.total.unwrap_or(0)) as f64);
             v.size1 = size.clone();
             let when = it.finished_at.map(fmt_when).filter(|w| !w.is_empty());
@@ -356,7 +369,9 @@ pub fn describe(it: &Item, now: Instant, narrow: bool) -> RowView {
                     None => home_short(&it.dir),
                 }
             };
-            if let Some(ok) = it.verified.as_deref().filter(|v| v.starts_with("ok")) {
+            if it.missing {
+                v.detail = if narrow { "File missing.".to_string() } else { format!("The file is no longer in {}.", home_short(&it.dir)) };
+            } else if let Some(ok) = it.verified.as_deref().filter(|v| v.starts_with("ok")) {
                 v.detail = format!("{} · {}", v.detail, ok.replace("ok ", "Verified "));
             }
         }
@@ -598,6 +613,17 @@ mod tests {
         d.downloaded = 132_400_000;
         let v = describe(&d, Instant::now(), false);
         assert_eq!((v.primary, v.secondary, v.bar), (Act::Open, Some(Act::ShowInFinder), None));
+    }
+
+    #[test]
+    fn a_finished_download_whose_file_is_gone_says_so_and_offers_a_redownload() {
+        let mut d = item("a.iso", State::Done);
+        d.missing = true;
+        let v = describe(&d, Instant::now(), false);
+        assert_eq!((v.status, v.primary, v.secondary, v.warn), ("Missing", Act::Redownload, Some(Act::Remove), true));
+        assert!(v.detail.starts_with("The file is no longer in"), "{}", v.detail);
+        assert_eq!(describe(&d, Instant::now(), true).detail, "File missing.");
+        assert_eq!(Act::Redownload.accessible("a.iso"), "Redownload a.iso");
     }
 
     #[test]

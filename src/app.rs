@@ -159,6 +159,8 @@ pub struct Env {
     pub read_inbox: bool,
     /// Tell the user about a finished or failed download (title, body).
     pub notify: Box<dyn Fn(&str, &str) + Send + Sync>,
+    /// Whether a finished file is still on disk (tests say yes without looking).
+    pub file_exists: Box<dyn Fn(&Path) -> bool + Send + Sync>,
     /// Number on the Dock icon.
     pub badge: Box<dyn Fn(usize) + Send + Sync>,
     /// Really hold the Mac awake (a helper process); tests only look at `awake_wanted`.
@@ -174,6 +176,7 @@ impl Env {
             pick_folder: Box::new(|dir| rfd::FileDialog::new().set_directory(dir).pick_folder()),
             run_workers: true,
             read_inbox: true,
+            file_exists: Box::new(|p| p.exists()),
             notify: Box::new(crate::platform::notify),
             badge: Box::new(crate::platform::set_badge),
             hold_awake: true,
@@ -189,6 +192,7 @@ impl Env {
             pick_folder: Box::new(|_| None),
             run_workers: false,
             read_inbox: false,
+            file_exists: Box::new(|_| true),
             notify: Box::new(|_, _| {}),
             badge: Box::new(|_| {}),
             hold_awake: false,
@@ -257,6 +261,7 @@ pub struct App {
     /// Ids already reported as finished or failed (None until the first look, so old rows stay quiet).
     reported: Option<std::collections::HashSet<(u64, bool)>>,
     badge_shown: usize,
+    last_file_check: Option<Instant>,
 }
 
 fn dark_of(ui: &egui::Ui) -> bool {
@@ -307,6 +312,7 @@ impl App {
             awake: None,
             reported: None,
             badge_shown: 0,
+            last_file_check: None,
         };
         apply_style(ctx);
         app.apply_theme(ctx);
@@ -534,6 +540,42 @@ impl App {
         it.dir.join(&it.filename)
     }
 
+    /// Look at whether finished files are still there (every 2 seconds, not every frame).
+    fn check_files(&mut self) {
+        if self.last_file_check.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
+            return;
+        }
+        self.last_file_check = Some(Instant::now());
+        for e in &self.entries {
+            let mut it = e.item.lock().unwrap();
+            if it.state == State::Done {
+                it.missing = !(self.env.file_exists)(&Self::final_path(&it));
+            } else {
+                it.missing = false;
+            }
+        }
+    }
+
+    /// Download a finished download again from the start (its file is gone).
+    pub fn redownload(&mut self, id: u64) {
+        if let Some(e) = self.entries.iter().find(|e| e.item.lock().unwrap().id == id) {
+            let mut it = e.item.lock().unwrap();
+            let _ = std::fs::remove_file(it.part_path());
+            it.state = State::Queued;
+            it.missing = false;
+            it.downloaded = 0;
+            it.total = None;
+            it.segments.clear();
+            it.etag = None;
+            it.last_modified = None;
+            it.finished_at = None;
+            it.verified = None;
+            it.retries = 0;
+            it.retry_at = None;
+            it.note = None;
+        }
+    }
+
     fn flash(&mut self, text: impl Into<String>) {
         self.message = Some((text.into(), Instant::now()));
     }
@@ -638,6 +680,8 @@ impl App {
         match act {
             Act::Pause => self.pause(id),
             Act::Resume | Act::Retry => self.resume(id),
+            Act::Remove => self.remove(id),
+            Act::Redownload => self.redownload(id),
             Act::Cancel | Act::Delete => self.confirm = Some((id, act)),
             Act::Open | Act::ShowInFinder => {
                 let p = Self::final_path(&it);
@@ -960,7 +1004,7 @@ impl App {
         }
         if let Some(sec) = v.secondary {
             let (label, bw) = if g.icon_sec {
-                (match sec { Act::ShowInFinder => "↗", _ => "×" }, 36.0)
+                (match sec { Act::ShowInFinder => "↗", Act::Remove => "×", _ => "×" }, 36.0)
             } else {
                 (sec.label(), if sec == Act::ShowInFinder { 124.0 } else { 92.0 })
             };
@@ -1038,9 +1082,9 @@ impl App {
                         _ => "",
                     };
                     item(ui, v.primary.label(), prim_short, Pick::Act(v.primary), false);
-                    if v.primary != Act::ShowInFinder && v.secondary != Some(Act::ShowInFinder) || it.state != State::Done {
+                    if !it.missing && (v.primary != Act::ShowInFinder && v.secondary != Some(Act::ShowInFinder) || it.state != State::Done) {
                         item(ui, "Show in Finder", "⇧⌘R", Pick::Act(Act::ShowInFinder), false);
-                    } else if v.primary != Act::ShowInFinder {
+                    } else if v.primary != Act::ShowInFinder && !it.missing {
                         item(ui, "Show in Finder", "⇧⌘R", Pick::Act(Act::ShowInFinder), false);
                     }
                     item(ui, "Copy Link", "", Pick::CopyLink, false);
@@ -1048,7 +1092,7 @@ impl App {
                     if matches!(&it.state, State::Failed(e) if view::link_expired(e)) {
                         item(ui, "New Link…", "", Pick::NewLink, false);
                     }
-                    if it.state == State::Done {
+                    if it.state == State::Done && !it.missing {
                         item(ui, "Verify Checksum…", "", Pick::Verify, false);
                     }
                     ui.separator();
@@ -1645,6 +1689,7 @@ impl App {
             });
         }
         self.menu_actions(ctx);
+        self.check_files();
         self.watch_states();
         self.close_request(ctx);
         self.shortcuts(ctx);
@@ -1750,6 +1795,7 @@ impl App {
         self.read_inbox();
         self.schedule(ctx);
         self.update_awake();
+        self.check_files();
         self.save_on_change();
         self.save_if_changed(false);
         if self.entries.len() != before {

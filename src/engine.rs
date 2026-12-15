@@ -106,6 +106,9 @@ pub struct Item {
     #[serde(skip)]
     pub speed: f64,
     /// Set when the download paused because the disk is full: how many more bytes it needs.
+    /// A finished download whose file is no longer on disk (checked by the app every few seconds).
+    #[serde(skip)]
+    pub missing: bool,
     #[serde(skip)]
     pub need_space: Option<u64>,
     /// Tests only: insist on this much more free space, to fake a full disk.
@@ -144,6 +147,7 @@ impl Item {
             connections: 1,
             limiter: None,
             speed: 0.0,
+            missing: false,
             need_space: None,
             extra_free_required: 0,
             retry_at: None,
