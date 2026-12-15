@@ -91,6 +91,7 @@ pub fn apply_style(ctx: &egui::Context) {
             .into();
             s.spacing.button_padding = vec2(14.0, 3.0);
             s.spacing.interact_size.y = 24.0;
+            s.spacing.interact_size.x = 80.0; // Apple's minimum push button width
             s.spacing.item_spacing = vec2(12.0, 8.0);
             s.spacing.scroll = egui::style::ScrollStyle::floating();
             let v = &mut s.visuals;
@@ -858,7 +859,7 @@ impl App {
                         .hint_text("Filter")
                         .desired_width(fw)
                         .align(egui::Align2::LEFT_CENTER)
-                        .margin(egui::Margin { left: 28, right: 10, top: 4, bottom: 4 }),
+                        .margin(egui::Margin { left: 28, right: 26, top: 4, bottom: 4 }),
                 );
                 // A drawn magnifier, and a soft ring while the field has focus.
                 {
@@ -872,7 +873,11 @@ impl App {
                 }
                 name_node(ctx, &r, egui::accesskit::Role::SearchInput, "Filter");
                 if filtering {
-                    let b = ui.add_sized([24.0, 24.0], egui::Button::new("×").frame(false));
+                    let cr = Rect::from_center_size(Pos2::new(r.rect.right() - 14.0, r.rect.center().y), vec2(20.0, 20.0));
+                    let b = ui.put(cr, egui::Button::new("").frame(false));
+                    let (c, ink) = (cr.center(), Stroke::new(1.5, t.weak));
+                    ui.painter().line_segment([c + vec2(-3.0, -3.0), c + vec2(3.0, 3.0)], ink);
+                    ui.painter().line_segment([c + vec2(-3.0, 3.0), c + vec2(3.0, -3.0)], ink);
                     name_node(ctx, &b, egui::accesskit::Role::Button, "Clear filter");
                     if b.clicked() {
                         self.filter.clear();
@@ -1139,20 +1144,35 @@ impl App {
             resp.on_hover_text(tip).clicked()
         };
         let file = it.filename.as_str();
-        let pr = Rect::from_min_size(Pos2::new(x0 + g.prim_x, by), vec2(92.0, 24.0));
-        let pl = v.primary.label(); // always the 92 wide primary slot, so it lines up with Pause and Resume on other rows
+        // With no second button the lone one is centred between the size column and the "..." button.
+        let px = if v.secondary.is_none() { g.prim_x + (g.sec_r - g.prim_x - 92.0) / 2.0 } else { g.prim_x };
+        let pr = Rect::from_min_size(Pos2::new(x0 + px, by), vec2(92.0, 24.0));
+        let pl = v.primary.label();
         if btn(ui, pr, pl, BtnKind::Primary, v.primary.accessible(file), v.primary.tip()) {
             *act = Some((v.primary, it.id));
         }
         if let Some(sec) = v.secondary {
             let (label, bw) = if g.icon_sec {
-                (match sec { Act::ShowInFinder => "↗", Act::Remove => "×", _ => "×" }, 36.0)
+                ("", 36.0) // the icon is drawn below: font glyphs sit off the line
             } else {
                 (sec.label(), if sec == Act::ShowInFinder { 124.0 } else { 92.0 })
             };
             let sr = Rect::from_min_size(Pos2::new(x0 + g.sec_r - bw, by), vec2(bw, 24.0));
             if btn(ui, sr, label, BtnKind::Quiet, sec.accessible(file), sec.tip()) {
                 *act = Some((sec, it.id));
+            }
+            if g.icon_sec {
+                let ink = Stroke::new(1.5, if sel { t.text } else { t.weak });
+                let c = sr.center();
+                let pt = |x: f32, y: f32| c + vec2(x, y);
+                if sec == Act::ShowInFinder {
+                    ui.painter().line_segment([pt(-3.5, 3.5), pt(3.5, -3.5)], ink);
+                    ui.painter().line_segment([pt(-0.5, -3.5), pt(3.5, -3.5)], ink);
+                    ui.painter().line_segment([pt(3.5, -3.5), pt(3.5, 0.5)], ink);
+                } else {
+                    ui.painter().line_segment([pt(-3.5, -3.5), pt(3.5, 3.5)], ink);
+                    ui.painter().line_segment([pt(-3.5, 3.5), pt(3.5, -3.5)], ink);
+                }
             }
         }
         let mr = Rect::from_min_size(Pos2::new(x0 + g.more_x, by), vec2(30.0, 24.0));
@@ -1299,7 +1319,6 @@ impl App {
             ui.set_width(560.0);
             ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
             dialog_node(ctx, ui, "Add Downloads");
-            ui.add_space(2.0);
             ui.label(RichText::new("Add Downloads").size(15.0).color(t.text));
             ui.add_space(4.0);
             let font = FontId::proportional(13.0);
@@ -1340,8 +1359,9 @@ impl App {
             } else {
                 ui.label(RichText::new(" ").size(11.0)); // keep the line, so the footer never jumps while typing
             }
-            ui.add_space(6.0);
+            ui.add_space(8.0);
             ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
                 ui.label(RichText::new("Saving to:").size(11.0).color(t.weak));
                 let dir = home_short(&self.settings.download_dir);
                 let shown = view::cut_end(&dir, |s| s.chars().count() <= 34);
@@ -1596,7 +1616,9 @@ impl App {
             ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
             dialog_node(ctx, ui, &heading);
             ui.label(RichText::new(&heading).size(15.0).color(t.text));
+            ui.add_space(4.0);
             ui.label(format!("They download again from their original links ({} total).", view::fmt_bytes(bytes as f64)));
+            ui.add_space(8.0);
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.add(egui::Button::new(RichText::new(format!("Redownload {n}")).color(t.onaccent)).fill(t.accent).stroke(Stroke::NONE)).clicked() {
@@ -1727,6 +1749,7 @@ impl App {
             ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
             dialog_node(ctx, ui, "New link");
             ui.label(RichText::new("New link").size(15.0).color(t.text));
+            ui.add_space(4.0);
             let blurb = if it.state == State::Done {
                 format!("Paste a new link to download {} again.", it.filename)
             } else {
@@ -1736,7 +1759,7 @@ impl App {
             let r = ui.add(egui::TextEdit::singleline(&mut d.text).hint_text("https://").desired_width(f32::INFINITY).align(egui::Align2::LEFT_CENTER));
             name_node(ctx, &r, egui::accesskit::Role::TextInput, "New link address");
             r.request_focus();
-            ui.add_space(4.0);
+            ui.add_space(8.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add_enabled(valid, egui::Button::new(RichText::new("Continue Download").color(t.onaccent)).fill(t.accent).stroke(Stroke::NONE)).clicked() {
                     go = true;
@@ -1778,6 +1801,7 @@ impl App {
             ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
             dialog_node(ctx, ui, "Verify checksum");
             ui.label(RichText::new("Verify checksum").size(15.0).color(t.text));
+            ui.add_space(4.0);
             ui.label(RichText::new(format!("Paste the SHA-256, SHA-1 or MD5 checksum published for {}.", it.filename)).color(t.weak));
             let r = ui.add(egui::TextEdit::singleline(&mut d.text).hint_text("Checksum").font(egui::TextStyle::Monospace).desired_width(f32::INFINITY).align(egui::Align2::LEFT_CENTER));
             name_node(ctx, &r, egui::accesskit::Role::TextInput, "Checksum");
@@ -1799,7 +1823,7 @@ impl App {
             if !status.0.is_empty() {
                 name_node(ctx, &sr, egui::accesskit::Role::Label, &status.0);
             }
-            ui.add_space(4.0);
+            ui.add_space(8.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add_enabled(parsed.is_some() && !d.running, egui::Button::new(RichText::new("Verify").color(t.onaccent)).fill(t.accent).stroke(Stroke::NONE)).clicked() {
                     let (hex, algo) = parsed.clone().unwrap();
