@@ -21,7 +21,7 @@ pub fn mark_start() {
     let _ = START.set(Instant::now());
 }
 
-const ROW_H: f32 = 76.0;
+const ROW_H: f32 = 64.0;
 const PAD: f32 = 20.0;
 
 // ---------------------------------------------------------------- colours
@@ -82,15 +82,15 @@ pub fn apply_style(ctx: &egui::Context) {
         let t = tok(dark);
         ctx.style_mut_of(theme, |s| {
             s.text_styles = [
-                (TextStyle::Body, FontId::new(14.0, Proportional)),
-                (TextStyle::Button, FontId::new(13.5, Proportional)),
-                (TextStyle::Small, FontId::new(12.5, Proportional)),
-                (TextStyle::Heading, FontId::new(18.0, Proportional)),
-                (TextStyle::Monospace, FontId::new(12.5, Monospace)),
+                (TextStyle::Body, FontId::new(13.0, Proportional)),
+                (TextStyle::Button, FontId::new(13.0, Proportional)),
+                (TextStyle::Small, FontId::new(11.0, Proportional)),
+                (TextStyle::Heading, FontId::new(15.0, Proportional)),
+                (TextStyle::Monospace, FontId::new(12.0, Monospace)),
             ]
             .into();
-            s.spacing.button_padding = vec2(16.0, 6.0);
-            s.spacing.interact_size.y = 30.0;
+            s.spacing.button_padding = vec2(14.0, 3.0);
+            s.spacing.interact_size.y = 24.0;
             s.spacing.item_spacing = vec2(12.0, 8.0);
             s.spacing.scroll = egui::style::ScrollStyle::floating();
             let v = &mut s.visuals;
@@ -753,7 +753,7 @@ impl App {
         if let Some(s) = self.cut_cache.get(&key) {
             return s.clone();
         }
-        let font = FontId::proportional(14.0);
+        let font = FontId::proportional(13.0);
         let p = ui.painter();
         let out = view::middle_cut(name, |s| p.layout_no_wrap(s.to_string(), font.clone(), Color32::WHITE).size().x <= max_w);
         if self.cut_cache.len() > 4000 {
@@ -794,6 +794,7 @@ impl App {
     // ------------------------------------------------------------ toolbar
 
     fn toolbar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        ui.spacing_mut().interact_size.y = 28.0;
         let t = tok(dark_of(ui));
         let vis = self.visible_ids();
         let filtering = !self.filter.trim().is_empty();
@@ -830,7 +831,7 @@ impl App {
                         .id(filter_id)
                         .hint_text("Filter")
                         .desired_width(fw)
-                        .margin(egui::Margin { left: 30, right: 10, top: 6, bottom: 6 }),
+                        .margin(egui::Margin { left: 28, right: 10, top: 4, bottom: 4 }),
                 );
                 // A drawn magnifier, and a soft ring while the field has focus.
                 {
@@ -864,7 +865,7 @@ impl App {
                 }
                 ui.add_space(12.0 - ui.spacing().item_spacing.x);
                 if narrow {
-                    let m = ui.add_sized([30.0, 30.0], egui::Button::new("…").frame(false));
+                    let m = ui.add_sized([30.0, 24.0], egui::Button::new("…").frame(false));
                     name_node(ctx, &m, egui::accesskit::Role::Button, "More toolbar actions");
                     egui::Popup::menu(&m).show(|ui| {
                         if ui.add_enabled(can_pause, egui::Button::new(&pause_l)).clicked() {
@@ -1020,14 +1021,14 @@ impl App {
         if it.state == State::Downloading && !it.segments.is_empty() && it.connections > 1 {
             chips.push((format!("{}x", it.connections), "This download uses several connections at once."));
         }
-        let tag_w: f32 = chips.iter().map(|(c, _)| p.layout_no_wrap(c.clone(), FontId::proportional(11.5), t.weak).size().x + 16.0 + 8.0).sum();
+        let tag_w: f32 = chips.iter().map(|(c, _)| p.layout_no_wrap(c.clone(), FontId::proportional(10.5), t.weak).size().x + 16.0 + 8.0).sum();
         let name = self.cut_name(ui, &it.filename, g.name_w - tag_w);
-        let name_galley = p.layout_no_wrap(name.clone(), FontId::proportional(14.0), t.text);
+        let name_galley = p.layout_no_wrap(name.clone(), FontId::proportional(13.0), t.text);
         let name_end = nx + name_galley.size().x;
         p.galley(Pos2::new(nx, top + 10.0 - name_galley.size().y / 2.0), name_galley, t.text);
         let mut cx = name_end + 8.0;
         for (i, (label, tip)) in chips.iter().enumerate() {
-            let g2 = p.layout_no_wrap(label.clone(), FontId::proportional(11.5), t.weak);
+            let g2 = p.layout_no_wrap(label.clone(), FontId::proportional(10.5), t.weak);
             let cr = Rect::from_min_size(Pos2::new(cx, top + 10.0 - 9.0), vec2(g2.size().x + 16.0, 18.0));
             p.rect_filled(cr, 9.0, t.bg3);
             p.galley(Pos2::new(cr.left() + 8.0, cr.center().y - g2.size().y / 2.0), g2, t.weak);
@@ -1059,7 +1060,7 @@ impl App {
             }
             dy += 4.0 + 6.0;
         }
-        let dfont = FontId::proportional(12.5);
+        let dfont = FontId::proportional(11.0);
         let dcol = match (&it.state, v.problem) {
             (State::Failed(_), _) => t.fail,
             _ if v.warn => t.paused,
@@ -1084,15 +1085,13 @@ impl App {
         }
 
         // Buttons, always visible, at fixed x positions.
-        let by = y0 + (ROW_H - 1.0 - 30.0) / 2.0;
+        let by = y0 + (ROW_H - 1.0 - 24.0) / 2.0;
         let focusable = sel;
         let sense = if focusable { Sense::click() } else { Sense::CLICK };
         let btn = |ui: &mut egui::Ui, r: Rect, text: &str, kind: BtnKind, name: String, tip: &str| -> bool {
             let resp = ui
                 .scope(|ui| {
-                    if r.width() < 60.0 {
-                        ui.spacing_mut().button_padding.x = 4.0;
-                    }
+                    ui.spacing_mut().button_padding.x = if r.width() < 60.0 { 4.0 } else { 8.0 };
                     let vis = ui.visuals_mut();
                     match kind {
                         BtnKind::Primary => {}
@@ -1103,16 +1102,16 @@ impl App {
                             vis.widgets.hovered.bg_stroke = if sel { Stroke::new(1.0, t.bline) } else { Stroke::NONE };
                         }
                     }
-                    ui.put(r, egui::Button::new(RichText::new(text).size(13.5)).sense(sense).corner_radius(7.0))
+                    ui.put(r, egui::Button::new(RichText::new(text).size(13.0)).sense(sense).corner_radius(7.0))
                 })
                 .inner;
             name_node(ctx, &resp, egui::accesskit::Role::Button, &name);
             resp.on_hover_text(tip).clicked()
         };
         let file = it.filename.as_str();
-        let pr = Rect::from_min_size(Pos2::new(x0 + g.prim_x, by), vec2(92.0, 30.0));
+        let pr = Rect::from_min_size(Pos2::new(x0 + g.prim_x, by), vec2(92.0, 24.0));
         let (pw, pl) = if v.secondary.is_none() { (140.0_f32, v.primary.label()) } else { (92.0, v.primary.label()) };
-        let pr = if pw > 92.0 { Rect::from_min_size(pr.min, vec2(pw.min(g.sec_r - g.prim_x), 30.0)) } else { pr };
+        let pr = if pw > 92.0 { Rect::from_min_size(pr.min, vec2(pw.min(g.sec_r - g.prim_x), 24.0)) } else { pr };
         if btn(ui, pr, pl, BtnKind::Primary, v.primary.accessible(file), v.primary.tip()) {
             *act = Some((v.primary, it.id));
         }
@@ -1122,12 +1121,12 @@ impl App {
             } else {
                 (sec.label(), if sec == Act::ShowInFinder { 124.0 } else { 92.0 })
             };
-            let sr = Rect::from_min_size(Pos2::new(x0 + g.sec_r - bw, by), vec2(bw, 30.0));
+            let sr = Rect::from_min_size(Pos2::new(x0 + g.sec_r - bw, by), vec2(bw, 24.0));
             if btn(ui, sr, label, BtnKind::Quiet, sec.accessible(file), sec.tip()) {
                 *act = Some((sec, it.id));
             }
         }
-        let mr = Rect::from_min_size(Pos2::new(x0 + g.more_x, by), vec2(30.0, 30.0));
+        let mr = Rect::from_min_size(Pos2::new(x0 + g.more_x, by), vec2(30.0, 24.0));
         let more_name = format!("More actions for {file}");
         let more_clicked = btn(ui, mr, "…", BtnKind::Quiet, more_name, "More actions");
         if more_clicked {
@@ -1182,7 +1181,7 @@ impl App {
                         if danger {
                             text = text.color(t.fail);
                         }
-                        let mut b = egui::Button::new(text).frame(false).min_size(vec2(0.0, 30.0));
+                        let mut b = egui::Button::new(text).frame(false).min_size(vec2(0.0, 24.0));
                         if !short.is_empty() {
                             b = b.shortcut_text(RichText::new(short).color(t.weak));
                         }
@@ -1257,9 +1256,9 @@ impl App {
             ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
             dialog_node(ctx, ui, "Add Downloads");
             ui.add_space(2.0);
-            ui.label(RichText::new("Add Downloads").size(18.0).color(t.text));
+            ui.label(RichText::new("Add Downloads").size(15.0).color(t.text));
             ui.add_space(4.0);
-            let font = FontId::proportional(13.5);
+            let font = FontId::proportional(13.0);
             let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _wrap: f32| {
                 ui.fonts_mut(|f| f.layout_job(egui::text::LayoutJob::simple(text.as_str().to_string(), font.clone(), t.text, f32::INFINITY)))
             };
@@ -1285,22 +1284,22 @@ impl App {
             ui.add_space(2.0);
             if invalid {
                 let bad = view::first_bad_word(&d.text).unwrap_or_default();
-                ui.label(RichText::new(format!("⚠ “{bad}” is not a link. Use only http or https links.")).size(12.5).color(t.fail));
+                ui.label(RichText::new(format!("⚠ “{bad}” is not a link. Use only http or https links.")).size(11.0).color(t.fail));
             } else if !d.notice.is_empty() {
-                ui.label(RichText::new(&d.notice).size(12.5).color(t.weak));
+                ui.label(RichText::new(&d.notice).size(11.0).color(t.weak));
             } else if !d.clip_status.is_empty() && d.text.trim().is_empty() == !d.clip_ok {
                 let col = if d.clip_ok { t.done } else { t.weak };
                 let glyph = if d.clip_ok { "✓ " } else { "" };
-                ui.label(RichText::new(format!("{glyph}{}", d.clip_status)).size(12.5).color(col));
+                ui.label(RichText::new(format!("{glyph}{}", d.clip_status)).size(11.0).color(col));
             } else if n > 0 {
-                ui.label(RichText::new(if n == 1 { "1 link ready".to_string() } else { format!("{n} links ready") }).size(12.5).color(t.weak));
+                ui.label(RichText::new(if n == 1 { "1 link ready".to_string() } else { format!("{n} links ready") }).size(11.0).color(t.weak));
             }
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Saving to:").size(12.5).color(t.weak));
+                ui.label(RichText::new("Saving to:").size(11.0).color(t.weak));
                 let dir = home_short(&self.settings.download_dir);
                 let shown = view::cut_end(&dir, |s| s.chars().count() <= 34);
-                let l = ui.link(RichText::new(&shown).size(12.5));
+                let l = ui.link(RichText::new(&shown).size(11.0));
                 name_node(ctx, &l, egui::accesskit::Role::Link, &format!("Saving to {dir}, change in Settings"));
                 if l.clicked() {
                     to_settings = true;
@@ -1361,7 +1360,7 @@ impl App {
         let modal = egui::Modal::new(egui::Id::new("settings")).frame(dialog_frame(ctx).fill(t.bg2)).show(ctx, |ui| {
             ui.set_width(500.0);
             dialog_node(ctx, ui, "Settings");
-            ui.label(RichText::new("Settings").size(18.0).color(t.text));
+            ui.label(RichText::new("Settings").size(15.0).color(t.text));
             egui::ScrollArea::vertical().max_height((ctx.content_rect().height() - 170.0).max(140.0)).auto_shrink([false, true]).show(ui, |ui| {
                 changed |= self.settings_form(ctx, ui, &t);
             });
@@ -1389,7 +1388,7 @@ impl App {
 
         let caption = |ui: &mut egui::Ui, text: &str| {
             ui.add_space(14.0);
-            ui.label(RichText::new(text).size(12.5).color(t.weak));
+            ui.label(RichText::new(text).size(11.0).color(t.weak));
             ui.add_space(6.0);
         };
         // One rounded box of rows, 36 pt or taller, a hairline between them.
@@ -1495,14 +1494,14 @@ impl App {
             ui.set_width(440.0);
             ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
             dialog_node(ctx, ui, heading);
-            ui.label(RichText::new(heading).size(18.0).color(t.text));
+            ui.label(RichText::new(heading).size(15.0).color(t.text));
             ui.add_space(4.0);
             ui.label(if cancel { "The partly downloaded file will be deleted." } else { "The partial file will be deleted and the row removed." });
             let prog = match it.total {
                 Some(tot) => format!("{}, {} of {}", it.filename, view::fmt_bytes(it.downloaded as f64), view::fmt_bytes(tot as f64)),
                 None => format!("{}, {}", it.filename, view::fmt_bytes(it.downloaded as f64)),
             };
-            ui.label(RichText::new(prog).size(12.5).color(t.weak));
+            ui.label(RichText::new(prog).size(11.0).color(t.weak));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1546,7 +1545,7 @@ impl App {
             ui.set_width(440.0);
             ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
             dialog_node(ctx, ui, &heading);
-            ui.label(RichText::new(&heading).size(18.0).color(t.text));
+            ui.label(RichText::new(&heading).size(15.0).color(t.text));
             ui.label(format!("They download again from their original links ({} total).", view::fmt_bytes(bytes as f64)));
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1677,7 +1676,7 @@ impl App {
             ui.set_width(480.0);
             ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
             dialog_node(ctx, ui, "New link");
-            ui.label(RichText::new("New link").size(18.0).color(t.text));
+            ui.label(RichText::new("New link").size(15.0).color(t.text));
             let blurb = if it.state == State::Done {
                 format!("Paste a new link to download {} again.", it.filename)
             } else {
@@ -1727,7 +1726,7 @@ impl App {
             ui.set_width(480.0);
             ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
             dialog_node(ctx, ui, "Verify checksum");
-            ui.label(RichText::new("Verify checksum").size(18.0).color(t.text));
+            ui.label(RichText::new("Verify checksum").size(15.0).color(t.text));
             ui.label(RichText::new(format!("Paste the SHA-256, SHA-1 or MD5 checksum published for {}.", it.filename)).color(t.weak));
             let r = ui.add(egui::TextEdit::singleline(&mut d.text).hint_text("Checksum").font(egui::TextStyle::Monospace).desired_width(f32::INFINITY));
             name_node(ctx, &r, egui::accesskit::Role::TextInput, "Checksum");
@@ -1883,7 +1882,7 @@ impl App {
             ui.set_width(440.0);
             ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
             dialog_node(ctx, ui, "Quit nerdload?");
-            ui.label(RichText::new("Quit nerdload?").size(18.0).color(t.text));
+            ui.label(RichText::new("Quit nerdload?").size(15.0).color(t.text));
             ui.add_space(4.0);
             ui.label(if n == 1 { "1 download will pause and resume next time.".to_string() } else { format!("{n} downloads will pause and resume next time.") });
             ui.add_space(8.0);
@@ -1984,7 +1983,7 @@ impl App {
         }
         let r = ui.max_rect();
         let cy = r.center().y + 0.5;
-        let font = FontId::proportional(12.5);
+        let font = FontId::proportional(11.0);
         let galley = ui.painter().layout_no_wrap(left.clone(), font, t.weak);
         let lr = Rect::from_min_size(Pos2::new(r.left() + PAD, cy - galley.size().y / 2.0), galley.size());
         ui.painter().galley(lr.min, galley, t.weak);
@@ -2003,7 +2002,7 @@ impl App {
         }
         if self.settings.speed_limit_mbps > 0 && !short {
             let text = format!("Limited to {} MB/s", self.settings.speed_limit_mbps);
-            let g = ui.painter().layout_no_wrap(text.clone(), FontId::proportional(12.5), t.weak);
+            let g = ui.painter().layout_no_wrap(text.clone(), FontId::proportional(11.0), t.weak);
             let lr = Rect::from_min_size(Pos2::new(right - g.size().x, cy - g.size().y / 2.0), g.size());
             right = lr.left() - 16.0;
             ui.painter().galley(lr.min, g, t.weak);
@@ -2012,7 +2011,7 @@ impl App {
             lresp.on_hover_text("All downloads together stay under this speed. Change it in Settings.");
         }
         if self.awake_wanted() && !short {
-            let g = ui.painter().layout_no_wrap("☀ Keeping Mac awake".to_string(), FontId::proportional(12.5), t.weak);
+            let g = ui.painter().layout_no_wrap("☀ Keeping Mac awake".to_string(), FontId::proportional(11.0), t.weak);
             let ar = Rect::from_min_size(Pos2::new(right - g.size().x, cy - g.size().y / 2.0), g.size());
             ui.painter().galley(ar.min, g, t.weak);
             let aresp = ui.interact(ar, egui::Id::new("status_awake"), Sense::hover());
@@ -2101,12 +2100,12 @@ fn name_node(ctx: &egui::Context, r: &egui::Response, role: egui::accesskit::Rol
 fn stepper(ctx: &egui::Context, ui: &mut egui::Ui, t: &Tok, name: &str, v: &mut usize, min: usize, max: usize) {
     // Laid out right to left: plus, then the number, then minus. Ids are named, so two steppers never share one.
     let id = egui::Id::new(name);
-    let plus = ui.push_id((id, "plus"), |ui| ui.add_sized([30.0, 30.0], egui::Button::new("+"))).inner;
+    let plus = ui.push_id((id, "plus"), |ui| ui.add_sized([28.0, 22.0], egui::Button::new("+"))).inner;
     name_node(ctx, &plus, egui::accesskit::Role::Button, &format!("Increase {name}"));
     let val = ui.push_id((id, "value"), |ui| ui.label(RichText::new(v.to_string()).color(t.text))).inner;
     name_node(ctx, &val, egui::accesskit::Role::Label, &format!("{name}: {v}"));
     ui.add_space(4.0);
-    let minus = ui.push_id((id, "minus"), |ui| ui.add_sized([30.0, 30.0], egui::Button::new("−"))).inner;
+    let minus = ui.push_id((id, "minus"), |ui| ui.add_sized([28.0, 22.0], egui::Button::new("−"))).inner;
     name_node(ctx, &minus, egui::accesskit::Role::Button, &format!("Decrease {name}"));
     if plus.clicked() && *v < max {
         *v += 1;
@@ -2121,21 +2120,21 @@ fn stepper(ctx: &egui::Context, ui: &mut egui::Ui, t: &Tok, name: &str, v: &mut 
 fn segmented<T: PartialEq + Copy>(ctx: &egui::Context, ui: &mut egui::Ui, t: &Tok, value: &mut T, options: &[(T, &str)], name: &str) -> bool {
     let dark = ctx.global_style().visuals.dark_mode;
     let mut changed = false;
-    let font = FontId::proportional(13.5);
+    let font = FontId::proportional(13.0);
     let widths: Vec<f32> = options.iter().map(|(_, l)| ui.painter().layout_no_wrap(l.to_string(), font.clone(), t.text).size().x + 28.0).collect();
     let total: f32 = widths.iter().sum::<f32>() + 4.0;
-    let (track, _) = ui.allocate_exact_size(vec2(total, 30.0), Sense::hover());
-    ui.painter().rect_filled(track, 8.0, t.bg3);
+    let (track, _) = ui.allocate_exact_size(vec2(total, 24.0), Sense::hover());
+    ui.painter().rect_filled(track, 6.0, t.bg3);
     let mut x = track.left() + 2.0;
     for ((opt, label), w) in options.iter().zip(widths) {
-        let seg = Rect::from_min_size(Pos2::new(x, track.top() + 2.0), vec2(w, 26.0));
+        let seg = Rect::from_min_size(Pos2::new(x, track.top() + 2.0), vec2(w, 20.0));
         let r = ui.interact(seg, egui::Id::new((name, *label)), Sense::click());
         let on = *opt == *value;
         if on {
-            ui.painter().rect_filled(seg, 6.0, if dark { c(0x636366) } else { t.bg });
-            ui.painter().rect_stroke(seg, 6.0, Stroke::new(1.0, t.line), egui::StrokeKind::Inside);
+            ui.painter().rect_filled(seg, 5.0, if dark { c(0x636366) } else { t.bg });
+            ui.painter().rect_stroke(seg, 5.0, Stroke::new(1.0, t.line), egui::StrokeKind::Inside);
         } else if r.hovered() {
-            ui.painter().rect_filled(seg, 6.0, t.hover);
+            ui.painter().rect_filled(seg, 5.0, t.hover);
         }
         ui.painter().text(seg.center(), Align2::CENTER_CENTER, label, font.clone(), if on { t.text } else { t.weak });
         name_node(ctx, &r, egui::accesskit::Role::RadioButton, &format!("{name}: {label}"));
@@ -2151,7 +2150,7 @@ fn segmented<T: PartialEq + Copy>(ctx: &egui::Context, ui: &mut egui::Ui, t: &To
 /// The Settings button: two sliders drawn as lines with ring knobs (24 unit grid, shown at 18 pt),
 /// a 30 pt quiet button with a 7 pt radius. Hover fills with bg3, pressed or open with line.
 fn settings_button(ui: &mut egui::Ui, t: &Tok, open: bool) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::click());
     let down = resp.is_pointer_button_down_on();
     let fill = if open || down { Some(t.line) } else if resp.hovered() { Some(t.bg3) } else { None };
     if let Some(f) = fill {

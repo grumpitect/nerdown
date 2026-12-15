@@ -219,9 +219,9 @@ fn buttons_line_up_in_every_state_at_900_and_640() {
             vec![right_of(&h, "Cancel a.iso"), right_of(&h, "Delete d.zip"), right_of(&h, "Show e.dmg in Finder")]
         };
         assert!(ends.iter().all(|x| (x - ends[0]).abs() < 0.6), "secondary buttons drift at {w}: {ends:?}");
-        // Sizes: 30 tall everywhere, primary at least 76 wide.
+        // Sizes: 24 tall in rows, primary at least 76 wide.
         let r = h.get_by_label("Pause a.iso").rect();
-        assert!((r.height() - 30.0).abs() < 0.6 && r.width() >= 76.0, "primary size {r:?}");
+        assert!((r.height() - 24.0).abs() < 0.6 && r.width() >= 76.0, "primary size {r:?}");
         let cancel = h.get_by_label("Cancel a.iso").rect();
         assert!(cancel.width() <= r.width() + 0.6 || w < 720.0, "Cancel must not be wider than Pause");
         cleanup(tag);
@@ -229,12 +229,12 @@ fn buttons_line_up_in_every_state_at_900_and_640() {
 }
 
 #[test]
-fn rows_are_76_points_apart_and_five_fit_in_a_default_window() {
+fn rows_are_64_points_apart_and_five_fit_in_a_default_window() {
     let items: Vec<Item> = (1..=8).map(|i| downloading(i, &format!("file{i}.iso"))).collect();
     let h = harness("rows", 900.0, 560.0, items, Env::test());
     let y1 = h.get_by_label("Pause file1.iso").rect().min.y;
     let y2 = h.get_by_label("Pause file2.iso").rect().min.y;
-    assert!(((y2 - y1) - 76.0).abs() < 0.6, "row pitch {}", y2 - y1);
+    assert!(((y2 - y1) - 64.0).abs() < 0.6, "row pitch {}", y2 - y1);
     // 900 x 560 shows at least 5 rows.
     for i in 1..=5 {
         h.get_by_label(&format!("Pause file{i}.iso"));
