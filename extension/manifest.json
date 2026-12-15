@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "nerdload",
+  "version": "0.1.0",
+  "description": "Send Chrome downloads to the nerdload app.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAramAVey6/QMTlZGJ8QY1zaYGTsSIMPrEIhq9Bp8XWjA7iIK0EBO7NV7iknMV0fpRC/OH8SbT1Hs1AN3xa7Oz8ehf9VKC8+oTTBvZl4vZN0kKO4FtQD7RGZj7B37rIkhAQ6+7xvaVxkHVf1CtNjtMg76dMps+R243FESd9Ns6Vs9izQHRsSRLiYK0kWBXvlmwsvcAFTPS8TQxmfNr41tSuPxerTORRNqRv2KVl5sbhPSuzcLInHkc4xo/ypltvVWiFWJiuyQFL1kwVbsJ2kF1ifr1sMEEKvC0B5GJIcET2/zaLuaF7l+I26hsSetIsLhQPlaq9fbwpVtlBm7VOhx0MQIDAQAB",
+  "minimum_chrome_version": "110",
+  "permissions": [
+    "downloads",
+    "cookies",
+    "nativeMessaging",
+    "storage",
+    "contextMenus"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "nerdload: click to turn on or off"
+  }
+}

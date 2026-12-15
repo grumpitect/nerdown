@@ -1,0 +1,308 @@
+# nerdload UI/UX design spec
+
+Scope: egui/eframe 0.38 desktop window over `engine::run` (src/engine.rs) and `parse_urls` (src/urls.rs).
+Engine states used as-is: Queued, Downloading, Paused, Done, Failed(String). There is no Canceled state:
+cancel removes the row.
+
+## 1. Window
+
+- Title "nerdload". Default size 900 x 560, minimum 640 x 400. Size and position saved (eframe persistence).
+- Layout, top to bottom:
+  1. Toolbar (height 40): left "+ Add downloads"; right "Pause all", "Resume all", "Clear finished", then the settings icon.
+  2. Download list (scroll area, fills the rest). Newest row at the top.
+  3. Status bar (height 24): "3 downloading, 2 queued, 1 paused · 8.4 MB/s total". Empty list shows nothing here.
+- One row can be selected (click, or Up/Down keys). Selection only drives keyboard shortcuts.
+
+## 2. Add downloads dialog
+
+Modal `egui::Modal`, width 560. Contents top to bottom:
+- Heading "Add downloads".
+- Multi-line text box, 6 rows tall, monospace 13, hint text "Paste or type links, one per line or separated by spaces".
+- Status line under the box (small, 12).
+- Row: "Paste from clipboard" button (left). Right: "Cancel", then primary button "Add N downloads".
+- Folder line: "Saving to: ~/Downloads" (read only, changed in Settings).
+
+Clipboard reading:
+- When the dialog opens (and `read_clipboard_on_add` is on), read the clipboard once with arboard and run
+  `parse_urls` on the whole text. Only if it returns links are they placed into the box. Otherwise the box stays
+  empty and the clipboard text is never shown or inserted.
+- "Paste from clipboard" does the same read on demand. It appends links to what is in the box, on new lines,
+  skipping links already in the box.
+- Partly valid clipboard text (links mixed with other words) counts as no links: `parse_urls` rejects the whole
+  text, and nothing is inserted. No partial extraction.
+- Status line cases (exact words in section 10, group "clipboard status"):
+  - links found: "3 links found in clipboard" (singular "1 link found in clipboard")
+  - nothing usable (empty, plain text, or mixed text): "Clipboard has no links"
+  - read error: "Could not read the clipboard"
+
+Editing and confirming:
+- The box is a normal editable text field. Typing or Cmd+V into it is the owner's own action and is allowed.
+- On every change, the box text is checked with `parse_urls` (same rule as the clipboard).
+  - Valid: the primary button reads "Add 3 downloads" ("Add 1 download") and is enabled.
+  - Empty: button reads "Add downloads", disabled.
+  - Invalid: button disabled; error line in red: "Some text is not a link. Use only http or https links, separated by spaces or new lines."
+    (Naming the bad token would need a new helper in urls.rs; optional builder work.)
+- Duplicates: `parse_urls` already drops repeats inside the box. Links already in the download list (same URL,
+  any state) are skipped on Add; if any were skipped, the main status bar shows for 5 s
+  "2 links were already in your list and were skipped". If all were duplicates, the dialog stays open and shows
+  "All these links are already in your list."
+- Add creates one Queued row per new link in the current download folder, closes the dialog, and the queue starts
+  up to the concurrency limit. File name: Content-Disposition, else URL, made unique with `unique_path`.
+- Cancel or Esc closes without changes.
+
+## 3. Download row
+
+Height 56, padding 8 x 12, 1 px separator. Two lines plus actions on the right.
+- Line 1: file name (body 14, strong, truncated in the middle with a tooltip of the full name), then state label.
+- Line 2: progress bar (height 6, full width of the text column), then small text (monospace 12):
+  "12.4 MB of 1.2 GB · 3.1 MB/s · 6 min left".
+  - Size unknown: indeterminate bar (animated only while Downloading), text "12.4 MB · 3.1 MB/s".
+  - Units decimal (kB, MB, GB, 1000 based), one decimal place. Speed smoothed over the last 3 s.
+  - ETA: "45 s left", "6 min left", "1 h 12 min left"; hidden when speed is 0 or size unknown.
+- State label and line 2 per state:
+  - Queued: "Queued", bar grey, text "Waiting for a free slot".
+  - Downloading: "Downloading", accent bar, full text.
+  - Paused: "Paused", amber bar, "12.4 MB of 1.2 GB".
+  - Done: "Done", green full bar, "1.2 GB".
+  - Failed: "Failed", red bar at the reached fraction, the error text from Failed(String) (one line, tooltip for full).
+- Actions (icon buttons 24 x 24, gap 4, only those listed are shown):
+  - Queued: Pause, Cancel
+  - Downloading: Pause, Cancel
+  - Paused: Resume, Cancel
+  - Failed: Retry, Cancel, Remove
+  - Done: Open file, Show in folder, Remove
+- Jobs (one each):
+  - Pause: stop the worker, keep `name.part`, state Paused.
+  - Resume: state Queued, continues from `name.part` with Range and If-Range when a slot is free.
+  - Retry: the same job as Resume, shown on failed rows (same icon, label "Retry").
+  - Cancel: asks first (popup), then stops the worker, deletes `name.part`, removes the row.
+  - Remove: removes the row from the list only; the file on disk is kept. Done and Failed rows only.
+    On a failed row, Remove keeps `name.part` too (only Cancel deletes it).
+  - Open file: opens the finished file with the default app (`open` crate).
+  - Show in folder: reveals the file in Finder or the file manager.
+- Double-click a Done row: Open file. Right-click menu shows the same actions as words, same order.
+- Cancel confirm popup: "Cancel this download?" / "The partly downloaded file will be deleted." Buttons
+  "Delete partial file" (red) and "Keep" (default, Esc).
+
+## 4. Empty state
+
+Centered in the list area: icon-free heading "No downloads yet" (18), line "Copy a link, then press Cmd+N."
+and a primary button "+ Add downloads" (same control as the toolbar one, same job).
+
+## 5. Failures, resume and restart
+
+- Network or server errors: the engine retries itself 3 times (after 5 s, 15 s, 45 s) before Failed. While
+  waiting the row shows state "Downloading" and text "Connection lost. Trying again in 12 s (2 of 3)".
+- Retry and Resume always continue from the bytes in `name.part`.
+- Server ignores Range, or If-Range shows the file changed: the download restarts from 0 and the row shows for
+  the rest of that attempt "Server could not resume. Started again from the beginning."
+- App restart: the list is saved on every state change and on quit. On launch, rows that were Downloading or
+  Queued become Queued and start again if `resume_on_start` is on (default), else Paused. Paused, Failed and Done
+  rows keep their state. A row whose `name.part` is missing on launch restarts from 0 with the same note as above.
+- Missing final file on a Done row: Open file and Show in folder show error "File not found. It may have been moved or deleted."
+
+## 6. Global actions (toolbar, text buttons, no icons)
+
+- "Pause all": pauses every Downloading and Queued row. Disabled when none.
+- "Resume all": Paused and Failed rows become Queued. Disabled when none.
+- "Clear finished": removes every Done row from the list, files kept. No confirm. Disabled when none.
+These are separate jobs from the row actions (they act on many rows), so they get no icons and are not twins.
+
+## 7. Settings dialog
+
+Modal, width 480, opened by the settings icon or Cmd+,. Changes apply at once and save.
+- Download folder: path text (read only) and button "Choose folder…" (native picker; needs the `rfd` crate).
+  Default: the system Downloads folder (`dirs::download_dir`). New downloads only; existing rows keep their folder.
+- "Downloads at the same time": slider 1 to 8, default 3. Lowering it never stops running downloads; it applies
+  as they finish.
+- "Read links from the clipboard when adding downloads": checkbox, default on.
+- "Resume unfinished downloads when nerdload starts": checkbox, default on.
+- "Theme": System, Light, Dark (radio), default System.
+- Button "Done" closes.
+
+## 8. Keyboard shortcuts (Ctrl on Windows and Linux)
+
+- Cmd+N: Add downloads. Cmd+,: Settings. Esc: close dialog or popup.
+- Cmd+Enter in the Add dialog: Add (when enabled).
+- Space: pause or resume the selected row. Cmd+O: open the selected Done file. Cmd+Shift+R: show in folder.
+- Backspace or Delete: Remove the selected row (Done or Failed only; never Cancel).
+- Cmd+Shift+P: Pause all. Cmd+Shift+U: Resume all.
+- Up/Down: move selection. Tab and Shift+Tab move focus through controls.
+Shortcuts are listed in each tooltip, for example "Pause (Space)".
+
+## 9. Look
+
+- Theme: egui `Visuals::dark()` and `Visuals::light()`, chosen by the theme setting; System follows the OS.
+- Colors (dark / light):
+  - accent (Downloading, primary button): #5AA9FF / #1F6FD1
+  - paused: #E5B550 / #9A6700
+  - done: #5CC98A / #1A7F37
+  - failed and errors: #FF7B72 / #CF222E
+  - queued bar and secondary text: egui weak text color
+- Spacing: base unit 4. item_spacing 8 x 6, window margin 12, button padding 8 x 4, dialog margin 16.
+- Type: heading 18, body 14, small 12, monospace 13 for links and 12 for numbers (stops jitter as they change).
+- Corners 4. Progress bar 6 high, rounded. No animation except the indeterminate bar.
+
+## 10. Accessibility
+
+- eframe AccessKit on (default feature). Every icon button's accessible name equals its tooltip words.
+- State is never shown by color alone: the state label is always text.
+- Contrast at least 4.5:1 for text in both themes (colors above chosen for that; builder checks).
+- Visible focus ring on all controls, full keyboard use, Enter activates the focused button.
+- Respect egui zoom (Cmd+= and Cmd+-), layout must not clip at 150 percent.
+- Errors are text in the row or dialog, never only a sound or color.
+
+## 11. Exact words
+
+Group "toolbar": "+ Add downloads" | "Pause all" | "Resume all" | "Clear finished" | settings tooltip "Settings (Cmd+,)"
+| tooltips "Add downloads (Cmd+N)", "Pause every active download (Cmd+Shift+P)",
+"Resume every paused or failed download (Cmd+Shift+U)", "Remove finished downloads from the list. Files stay on disk."
+
+Group "add dialog": "Add downloads" | "Paste or type links, one per line or separated by spaces" | "Paste from clipboard"
+| tooltip "Add links from the clipboard" | "Cancel" | "Add downloads" | "Add 1 download" | "Add {n} downloads"
+| "Saving to: {folder}" | "Some text is not a link. Use only http or https links, separated by spaces or new lines."
+| "All these links are already in your list."
+
+Group "clipboard status": "1 link found in clipboard" | "{n} links found in clipboard" | "Clipboard has no links"
+| "Could not read the clipboard"
+
+Group "row state": "Queued" | "Downloading" | "Paused" | "Done" | "Failed" | "Waiting for a free slot"
+| "{done} of {total} · {speed} · {eta}" | "{n} s left" | "{n} min left" | "{h} h {m} min left"
+| "Connection lost. Trying again in {n} s ({k} of 5)" | "Server could not resume. Started again from the beginning."
+
+Group "row actions" (tooltips, also accessible names): "Pause (Space)" | "Resume (Space)" | "Retry from where it stopped"
+| "Cancel and delete the partial file" | "Remove from list. The file stays on disk." | "Open file (Cmd+O)"
+| "Show in folder (Cmd+Shift+R)". Right-click menu words: "Pause", "Resume", "Retry", "Cancel", "Remove from list",
+"Open file", "Show in folder".
+
+Group "cancel confirm": "Cancel this download?" | "The partly downloaded file will be deleted." | "Delete partial file" | "Keep"
+
+Group "messages": "{n} links were already in your list and were skipped" | "1 link was already in your list and was skipped"
+| "File not found. It may have been moved or deleted." | "Could not open the folder." | "Could not create the download folder."
+| "Not enough disk space." | "The server refused the download (HTTP {code})."
+
+Group "empty state": "No downloads yet" | "Copy a link, then press Cmd+N."
+
+Group "status bar": "{a} downloading, {q} queued, {p} paused · {speed} total"
+
+Group "settings": "Settings" | "Download folder" | "Choose folder…" | "Downloads at the same time"
+| "Read links from the clipboard when adding downloads" | "Resume unfinished downloads when nerdload starts"
+| "Theme" | "System" | "Light" | "Dark" | "Done"
+
+## Map notes
+
+Map run first (read only): `map find download` found features engine, store, ui (0 items), urls; `map deps engine::run`
+shows sends GET download url, state-writes and state-clears on part file; `map symbols` found no icons. So every
+screen, control, words type and icon below is new. The coordinator adds them; this spec made no map writes.
+
+Screens (kind screen, feature ui): main window | Add downloads dialog | Settings dialog | Cancel confirm popup.
+
+Controls (kind control, one press each, sits-on screen):
+- add downloads button: opens Add downloads dialog (main window toolbar and empty state; twin pair)
+- paste from clipboard button: reads clipboard, appends valid links to the box (Add dialog)
+- add confirm button: creates Queued rows (state-writes downloads list) (Add dialog)
+- add cancel button: closes Add dialog, no change
+- row pause: stops worker, keeps part file, state Paused
+- row resume: state Queued, continues from part file
+- row retry: same-job and twin of row resume (Failed rows only)
+- row cancel: opens Cancel confirm popup
+- cancel confirm delete: stops worker, state-clears part file, removes row
+- cancel confirm keep: closes popup
+- row remove: removes Done or Failed row from list, keeps files
+- row open file: opens finished file
+- row show in folder: reveals finished file
+- pause all: pauses all Downloading and Queued rows (not a twin of row pause)
+- resume all: queues all Paused and Failed rows (not a twin of row resume)
+- clear finished: removes all Done rows
+- settings button: opens Settings dialog
+- choose folder button: writes download_dir
+- concurrency slider: writes max_concurrent
+- clipboard on add checkbox: writes read_clipboard_on_add
+- resume on start checkbox: writes resume_on_start
+- theme choice: writes theme
+- settings done button: closes Settings dialog
+
+Saved keys (kind key, feature store):
+- downloads list: JSON of Item records in the app data dir; written on each state change and quit
+- download_dir: path, default system Downloads
+- max_concurrent: 1 to 8, default 3
+- read_clipboard_on_add: bool, default true; guards the clipboard read on dialog open
+- resume_on_start: bool, default true
+- theme: system, light or dark, default system
+- window size and position: eframe persistence
+- part file: already in map (engine)
+
+Words types (kind words, words-shown-on as listed): toolbar words (main window) | add dialog words (Add dialog)
+| clipboard status words (Add dialog) | row state words (main window) | row action words (main window)
+| cancel confirm words (Cancel confirm popup) | messages words (main window, Add dialog) | empty state words
+(main window) | status bar words (main window) | settings words (Settings dialog).
+
+Icons (kind symbol, drawn-on main window; builder confirms each glyph renders in egui default fonts, else uses
+the text label from the right-click menu words):
+- "+" : add downloads (toolbar and empty state, twins)
+- "⏸" : pause one download
+- "▶" : resume one download from the part file (row resume and row retry, same job)
+- "✖" : cancel one download and delete its part file
+- "🗑" : remove one row from the list, files kept
+- "📄" : open the finished file
+- "📂" : show the finished file in its folder
+- "⚙" : open Settings
+Global actions have no icons, so no icon has two jobs.
+
+Rule to record (kind rule, feature urls): clipboard text is used only when `parse_urls` accepts the whole text;
+otherwise nothing is inserted. Guards: paste from clipboard button and the clipboard read on dialog open.
+
+## Build notes: where the first build differs from this spec
+
+- Row actions are text buttons ("Pause", "Resume", "Retry", "Cancel", "Remove", "Open", "Show in folder"), not icons,
+  because egui's default fonts do not carry the emoji glyphs. Tooltips match section 11.
+- No right-click menu yet. Long names are not middle-truncated yet. Speed is the engine's 0.5 s window, not smoothed over 3 s.
+- Not built: dark and light accent checks against 4.5:1, window position saving beyond eframe defaults, "Not enough disk space" message.
+- The part file is named `name.ID.part`, so it is unique per download.
+- Engine retries network failures 3 times (5, 15, 45 s). A stalled connection fails after 30 s without data.
+
+## Restart recovery, retry, startup, Chrome hand-off (added 2026-12-14)
+
+Decisions:
+- Crash safety: the list is saved at once when a download is added, changes state or learns its name or validators (not only
+  once a second). state.json is synced before the rename and is private to the user (0600) because it can hold cookies. The
+  part file is synced every 5 s and when the body ends. After a kill, the part file length is the truth and the next start
+  asks the server for `Range: bytes=N-` with If-Range. Checked by killing the real app mid-download and comparing the bytes.
+- Retry: a network failure is retried 5 times inside one run (5, 15, 45, 120, 300 s). After that the row is Failed with a Retry
+  button, and Retry resumes from the part file. On the next start, a row that failed for a network reason is queued again
+  once; a row the server refused (404, 403) stays Failed until the user retries it.
+- Startup: about 170 ms to the first frame on a warm start, measured with `NERDLOAD_TIMING=1` on a release build. Almost all of
+  it is inside the window toolkit and macOS before our code runs (wgpu and the glow renderer measured the same warm; glow kept
+  for its simpler start). Nothing slow runs before the first frame: no clipboard read, no network, a small json load.
+  Accessibility and system fonts stay on (VoiceOver, and non-Latin file names).
+- Chrome hand-off: a Chrome extension (fixed id, see extension/manifest.json) watches downloads. For a web link it asks the
+  helper `nerdload-host` through native messaging; only after the helper says ok does it cancel Chrome's own download. If the
+  app or helper is missing, Chrome downloads the file itself. The extension forwards the link, referrer, cookies for that
+  link and the user agent, so downloads behind a login work. blob:, data:, file: links and downloads started by another
+  extension are left to Chrome. A download started by a POST cannot be repeated by the app and will show as Failed.
+- The helper never opens a window. It writes a job file into the inbox folder, and if the single-instance lock is free it
+  starts the app through macOS `open` (not as a child, so it outlives Chrome's helper). The app holds the lock from its first
+  line and reads the inbox at start and four times a second. A second copy of the app exits at once.
+- Cookies are kept only while the download is unfinished and are dropped when it is Done.
+- Install: `scripts/install.sh` builds and installs ~/Applications/nerdload.app and writes the Chrome helper manifest. Once,
+  by hand: chrome://extensions, Developer mode, Load unpacked, pick the chrome-extension folder inside the app. `--uninstall`
+  removes both. `NERDLOAD_HOME` points the app and helper at another data folder (tests).
+
+Not done: a toolbar toggle exists (click the extension icon to turn hand-off off) but there is no minimum file size filter;
+Firefox, Safari and other Chromium browsers are not registered (only Google Chrome).
+
+## QA fixes (2026-12-14)
+
+- Row layout: each row has one fixed width and height, a text column of fixed width and a right aligned button column. A long
+  name is cut with "..." (full name and link in the hover tip). Never lay a click area over a row: it swallows the clicks of
+  the buttons in it (this was the "cannot pause or cancel" bug). Row selection reads the pointer instead.
+- Background work: the inbox, the scheduler and saving run on a 200 ms thread, not in the draw loop, because macOS stops
+  drawing a window that is hidden behind others.
+- Retry: a lost connection puts the row back to Queued with a retry time (status "Retrying"), so it does not hold one of the
+  download slots while it waits. 5xx, 429 and 408 count as temporary. A manual Resume or Retry starts the count over.
+- A resume without ETag or Last-Modified is checked by the total size: a different total starts the file again.
+- File names: cut by UTF-16 units (macOS counts those), extension kept. Failures show plain words, raw text in the hover tip.
+- Secondary text uses its own grey (over 4.5:1 in both themes). The status bar counts failed rows and says "N finished" when
+  nothing is active. The Add dialog ignores a click on its backdrop (Escape or Cancel closes it). Show in folder selects the file.
+- Known limits: Arabic and other joined scripts show without letter joining (egui has no shaping). Keyboard shortcuts on a
+  selected row were not exercised by the UI driver (it cannot move the pointer), the code path is small.

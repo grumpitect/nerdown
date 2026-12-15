@@ -1,0 +1,27 @@
+{
+  "db": "docs/map.db",
+  "source_roots": [
+    "src",
+    "tests"
+  ],
+  "ignore": [
+    "target/**"
+  ],
+  "private_words": ".private-words",
+  "drift": [
+    {
+      "name": "controls with tooltips",
+      "kind": "control",
+      "files": "src/app.rs",
+      "pattern": "on_hover_text\\((\"[^\"]+\")\\)",
+      "match": "token"
+    },
+    {
+      "name": "row buttons",
+      "kind": "control",
+      "files": "src/app.rs",
+      "pattern": "b\\(ui, \"[^\"]+\", (\"[^\"]+\"),",
+      "match": "token"
+    }
+  ]
+}
