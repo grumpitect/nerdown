@@ -428,3 +428,9 @@ A small file (a 350 KB PDF) finished in Chrome before the app had answered, so c
 was saved by Chrome and again by Nerdown as "name (1).ext". The extension now pauses Chrome's own copy the moment it is
 created, asks the app, and on success cancels it, deletes the file if it already finished, and erases the entry. If the
 app does not take the link, the download is resumed and stays in Chrome.
+
+## Spacing pass on dialogs (2026-12-16)
+
+Text boxes get 10 points of side room (the add box also 10 above and below), so text never touches an edge. Every push
+button is at least 80 wide (egui only applied the minimum height, so Cancel was 66), stepper buttons are 36 wide, and
+segmented options at least 56. The add dialog's link box is 156 high so its bottom border is no longer cut off.

@@ -912,7 +912,7 @@ impl App {
                 }
                 ui.add_space(4.0);
                 // Right to left: Clear stays a word (as in Safari's Downloads), then Resume and Pause as icons.
-                let clear = ui.add_enabled(can_clear && !empty, egui::Button::new("Clear"));
+                let clear = ui.add_enabled(can_clear && !empty, egui::Button::new("Clear").min_size(vec2(BTN_W, 24.0)));
                 name_node(ctx, &clear, egui::accesskit::Role::Button, &clear_l);
                 if clear.on_hover_text("Remove finished downloads from the list. Files stay on disk.").clicked() {
                     actions.push("clear");
@@ -968,7 +968,7 @@ impl App {
                 ui.add_space((ui.available_height() / 3.0).max(20.0));
                 ui.label(RichText::new(format!("No downloads match “{q}”.")).size(16.0).color(t.text));
                 ui.add_space(12.0);
-                let b = ui.button("Clear Filter");
+                let b = ui.add(egui::Button::new("Clear Filter").min_size(vec2(BTN_W, 24.0)));
                 if b.clicked() {
                     self.filter.clear();
                 }
@@ -1284,11 +1284,12 @@ impl App {
                 ui.fonts_mut(|f| f.layout_job(egui::text::LayoutJob::simple(text.as_str().to_string(), font.clone(), t.text, f32::INFINITY)))
             };
             let id = egui::Id::new("add_links");
-            let out = egui::ScrollArea::both().max_height(144.0).min_scrolled_height(144.0).auto_shrink([false, false]).show(ui, |ui| {
+            let out = egui::ScrollArea::both().max_height(ADD_BOX_H).min_scrolled_height(ADD_BOX_H).auto_shrink([false, false]).show(ui, |ui| {
                 egui::TextEdit::multiline(&mut d.text)
                     .id(id)
                     .layouter(&mut layouter)
-                    .desired_rows(9)
+                    .desired_rows(8)
+                    .margin(egui::Margin::symmetric(TEXT_PAD_X, 10))
                     .desired_width(f32::INFINITY)
                     .hint_text("Paste or type links, one per line.")
                     .show(ui)
@@ -1334,13 +1335,13 @@ impl App {
                         1 => "Add 1 download".to_string(),
                         n => format!("Add {n} downloads"),
                     };
-                    let b = egui::Button::new(RichText::new(&label).color(if n > 0 { t.onaccent } else { t.weak })).fill(if n > 0 { t.accent } else { t.bg3 }).stroke(Stroke::NONE);
+                    let b = egui::Button::new(RichText::new(&label).color(if n > 0 { t.onaccent } else { t.weak })).min_size(vec2(BTN_W, 24.0)).fill(if n > 0 { t.accent } else { t.bg3 }).stroke(Stroke::NONE);
                     let r = ui.add_enabled(n > 0, b);
                     name_node(ctx, &r, egui::accesskit::Role::Button, &label);
                     if r.clicked() {
                         confirm = true;
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.add(egui::Button::new("Cancel").min_size(vec2(BTN_W, 24.0))).clicked() {
                         close = true;
                     }
                 });
@@ -1390,7 +1391,7 @@ impl App {
             });
             ui.add_space(16.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(egui::Button::new(RichText::new("Done").color(t.onaccent)).fill(t.accent).stroke(Stroke::NONE)).clicked() {
+                if ui.add(egui::Button::new(RichText::new("Done").color(t.onaccent)).min_size(vec2(BTN_W, 24.0)).fill(t.accent).stroke(Stroke::NONE)).clicked() {
                     done = true;
                 }
             });
@@ -1452,7 +1453,7 @@ impl App {
         group(ui, vec![
             Box::new(|ui| {
                 split(ui, "Download folder", |ui| {
-                    if ui.button("Choose…").clicked()
+                    if ui.add(egui::Button::new("Choose…").min_size(vec2(BTN_W, 24.0))).clicked()
                         && let Some(p) = pick(&s.download_dir)
                     {
                         s.download_dir = p;
@@ -1534,10 +1535,10 @@ impl App {
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let keep = if cancel && !matches!(it.state, State::Paused) { "Keep Downloading" } else { "Keep" };
-                    if ui.add(egui::Button::new(RichText::new(keep).color(t.onaccent)).fill(t.accent).stroke(Stroke::NONE)).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(keep).color(t.onaccent)).min_size(vec2(BTN_W, 24.0)).fill(t.accent).stroke(Stroke::NONE)).clicked() {
                         result = Some(false);
                     }
-                    let del = egui::Button::new(RichText::new("Delete Partial File").color(t.fail_ink)).fill(t.fail_soft).stroke(Stroke::new(1.0, t.fail));
+                    let del = egui::Button::new(RichText::new("Delete Partial File").color(t.fail_ink)).min_size(vec2(BTN_W, 24.0)).fill(t.fail_soft).stroke(Stroke::new(1.0, t.fail));
                     if ui.add(del).clicked() {
                         result = Some(true);
                     }
@@ -1579,10 +1580,10 @@ impl App {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(egui::Button::new(RichText::new(format!("Redownload {n}")).color(t.onaccent)).fill(t.accent).stroke(Stroke::NONE)).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(format!("Redownload {n}")).color(t.onaccent)).min_size(vec2(BTN_W, 24.0)).fill(t.accent).stroke(Stroke::NONE)).clicked() {
                         go = true;
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.add(egui::Button::new("Cancel").min_size(vec2(BTN_W, 24.0))).clicked() {
                         cancel = true;
                     }
                 });
@@ -1714,15 +1715,15 @@ impl App {
                 format!("Paste a fresh link for {}. The part already downloaded is kept when it is the same file.", it.filename)
             };
             ui.label(RichText::new(blurb).color(t.weak));
-            let r = ui.add(egui::TextEdit::singleline(&mut d.text).hint_text("https://").desired_width(f32::INFINITY).align(egui::Align2::LEFT_CENTER));
+            let r = ui.add(egui::TextEdit::singleline(&mut d.text).hint_text("https://").margin(egui::Margin::symmetric(TEXT_PAD_X, 6)).desired_width(f32::INFINITY).align(egui::Align2::LEFT_CENTER));
             name_node(ctx, &r, egui::accesskit::Role::TextInput, "New link address");
             r.request_focus();
             ui.add_space(8.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add_enabled(valid, egui::Button::new(RichText::new("Continue Download").color(t.onaccent)).fill(t.accent).stroke(Stroke::NONE)).clicked() {
+                if ui.add_enabled(valid, egui::Button::new(RichText::new("Continue Download").color(t.onaccent)).min_size(vec2(BTN_W, 24.0)).fill(t.accent).stroke(Stroke::NONE)).clicked() {
                     go = true;
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.add(egui::Button::new("Cancel").min_size(vec2(BTN_W, 24.0))).clicked() {
                     cancel = true;
                 }
             });
@@ -1761,7 +1762,7 @@ impl App {
             ui.label(RichText::new("Verify checksum").size(15.0).color(t.text));
             ui.add_space(4.0);
             ui.label(RichText::new(format!("Paste the SHA-256, SHA-1 or MD5 checksum published for {}.", it.filename)).color(t.weak));
-            let r = ui.add(egui::TextEdit::singleline(&mut d.text).hint_text("Checksum").font(egui::TextStyle::Monospace).desired_width(f32::INFINITY).align(egui::Align2::LEFT_CENTER));
+            let r = ui.add(egui::TextEdit::singleline(&mut d.text).hint_text("Checksum").font(egui::TextStyle::Monospace).margin(egui::Margin::symmetric(TEXT_PAD_X, 6)).desired_width(f32::INFINITY).align(egui::Align2::LEFT_CENTER));
             name_node(ctx, &r, egui::accesskit::Role::TextInput, "Checksum");
             if !d.running {
                 r.request_focus();
@@ -1783,7 +1784,7 @@ impl App {
             }
             ui.add_space(8.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add_enabled(parsed.is_some() && !d.running, egui::Button::new(RichText::new("Verify").color(t.onaccent)).fill(t.accent).stroke(Stroke::NONE)).clicked() {
+                if ui.add_enabled(parsed.is_some() && !d.running, egui::Button::new(RichText::new("Verify").color(t.onaccent)).min_size(vec2(BTN_W, 24.0)).fill(t.accent).stroke(Stroke::NONE)).clicked() {
                     let (hex, algo) = parsed.clone().unwrap();
                     let path = Self::final_path(&it);
                     let slot = d.result.clone();
@@ -1796,7 +1797,7 @@ impl App {
                         ctx2.request_repaint();
                     });
                 }
-                if ui.button("Close").clicked() {
+                if ui.add(egui::Button::new("Close").min_size(vec2(BTN_W, 24.0))).clicked() {
                     close = true;
                 }
             });
@@ -1922,10 +1923,10 @@ impl App {
             ui.label(if n == 1 { "1 download will pause and resume next time.".to_string() } else { format!("{n} downloads will pause and resume next time.") });
             ui.add_space(8.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(egui::Button::new(RichText::new("Keep Downloading").color(t.onaccent)).fill(t.accent).stroke(Stroke::NONE)).clicked() {
+                if ui.add(egui::Button::new(RichText::new("Keep Downloading").color(t.onaccent)).min_size(vec2(BTN_W, 24.0)).fill(t.accent).stroke(Stroke::NONE)).clicked() {
                     result = Some(false);
                 }
-                if ui.button("Quit").clicked() {
+                if ui.add(egui::Button::new("Quit").min_size(vec2(BTN_W, 24.0))).clicked() {
                     result = Some(true);
                 }
             });
@@ -2198,16 +2199,25 @@ fn name_node(ctx: &egui::Context, r: &egui::Response, role: egui::accesskit::Rol
     });
 }
 
+/// The least width of a push button, so a short word like Cancel is never a sliver.
+const BTN_W: f32 = 80.0;
+/// Width of a stepper's minus and plus buttons: wide enough to press, never a sliver.
+const STEP_W: f32 = 36.0;
+/// Height of the add dialog's link box: eight lines plus the padding, so the bottom edge is never cut.
+const ADD_BOX_H: f32 = 156.0;
+/// Left and right room between a text box's edge and its text.
+const TEXT_PAD_X: i8 = 10;
+
 /// A number with minus and plus buttons (macOS stepper).
 fn stepper(ctx: &egui::Context, ui: &mut egui::Ui, t: &Tok, name: &str, v: &mut usize, min: usize, max: usize) {
     // Laid out right to left: plus, then the number, then minus. Ids are named, so two steppers never share one.
     let id = egui::Id::new(name);
-    let plus = ui.push_id((id, "plus"), |ui| ui.add_sized([28.0, 22.0], egui::Button::new("+"))).inner;
+    let plus = ui.push_id((id, "plus"), |ui| ui.add_sized([STEP_W, 24.0], egui::Button::new("+"))).inner;
     name_node(ctx, &plus, egui::accesskit::Role::Button, &format!("Increase {name}"));
     // The number has a fixed cell, so one and two digits never move the minus button.
     let val = ui.push_id((id, "value"), |ui| ui.add_sized([28.0, 22.0], egui::Label::new(RichText::new(v.to_string()).color(t.text)))).inner;
     name_node(ctx, &val, egui::accesskit::Role::Label, &format!("{name}: {v}"));
-    let minus = ui.push_id((id, "minus"), |ui| ui.add_sized([28.0, 22.0], egui::Button::new("−"))).inner;
+    let minus = ui.push_id((id, "minus"), |ui| ui.add_sized([STEP_W, 24.0], egui::Button::new("−"))).inner;
     name_node(ctx, &minus, egui::accesskit::Role::Button, &format!("Decrease {name}"));
     if plus.clicked() && *v < max {
         *v += 1;
@@ -2223,7 +2233,7 @@ fn segmented<T: PartialEq + Copy>(ctx: &egui::Context, ui: &mut egui::Ui, t: &To
     let dark = ctx.global_style().visuals.dark_mode;
     let mut changed = false;
     let font = FontId::proportional(13.0);
-    let widths: Vec<f32> = options.iter().map(|(_, l)| ui.painter().layout_no_wrap(l.to_string(), font.clone(), t.text).size().x + 28.0).collect();
+    let widths: Vec<f32> = options.iter().map(|(_, l)| (ui.painter().layout_no_wrap(l.to_string(), font.clone(), t.text).size().x + 28.0).max(56.0)).collect();
     let total: f32 = widths.iter().sum::<f32>() + 4.0;
     let (track, _) = ui.allocate_exact_size(vec2(total, 24.0), Sense::hover());
     ui.painter().rect_filled(track, 6.0, t.bg3);

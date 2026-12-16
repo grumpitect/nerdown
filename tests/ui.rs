@@ -723,3 +723,22 @@ fn each_download_the_browser_adds_bounces_the_dock_once_and_other_adds_do_not() 
     assert_eq!(bounces.load(Ordering::SeqCst), 2);
     cleanup("bounce");
 }
+
+#[test]
+fn dialog_buttons_are_never_narrow_and_the_link_box_keeps_its_text_off_the_edge() {
+    let mut h = harness("narrow", 900.0, 560.0, vec![item(1, "a.zip", State::Done)], Env::test());
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::N);
+    h.run();
+    let cancel = h.get_by_label("Cancel").rect();
+    assert!(cancel.width() >= 80.0, "Cancel is {} wide", cancel.width());
+    for add in h.query_all(egui_kittest::kittest::By::new().role(egui::accesskit::Role::Button).label("Add Downloads")) {
+        let w = add.rect().width();
+        // The toolbar's plus is a 32 wide icon; the dialog's button and the dialog itself are wider.
+        assert!(w >= 80.0 || w == 32.0, "an Add Downloads control is {w} wide");
+    }
+    // The box is tall enough for its eight lines plus padding, and sits fully inside the dialog.
+    let links = h.get_by_label("Links").rect();
+    assert!(links.height() >= 130.0, "the link box is {} tall", links.height());
+    assert!(links.bottom() < cancel.top(), "the link box must end above the buttons");
+    cleanup("narrow");
+}
