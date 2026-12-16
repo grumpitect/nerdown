@@ -421,3 +421,10 @@ listed under `icons` and `action.default_icon` in the manifest. Re-scale them if
   on it now switches Chrome's download pop-up off (`downloads.ui` permission, `chrome.downloads.setUiOptions`). A
   download that the app does not take (app missing, a blob or data link) turns the pop-up back on until that download
   ends and shows a "Kept in Chrome" notification, so it never goes unseen.
+
+## One download, not two (2026-12-15)
+
+A small file (a 350 KB PDF) finished in Chrome before the app had answered, so cancelling did nothing and the same file
+was saved by Chrome and again by Nerdown as "name (1).ext". The extension now pauses Chrome's own copy the moment it is
+created, asks the app, and on success cancels it, deletes the file if it already finished, and erases the entry. If the
+app does not take the link, the download is resumed and stays in Chrome.

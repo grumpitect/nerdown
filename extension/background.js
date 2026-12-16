@@ -42,6 +42,25 @@ chrome.downloads.onChanged.addListener((delta) => {
   }
 });
 
+// Promise wrapper for a chrome.downloads call; errors (for example "already finished") are ignored.
+function dl(fn, ...args) {
+  return new Promise((resolve) => {
+    fn.call(chrome.downloads, ...args, (result) => {
+      void chrome.runtime.lastError;
+      resolve(result);
+    });
+  });
+}
+
+// Remove Chrome's own copy once the app has taken the link. A small file can finish before the app answers, so
+// cancelling is not enough: the finished file is deleted too, or the same download would exist twice.
+async function dropFromChrome(id) {
+  await dl(chrome.downloads.cancel, id);
+  const [d] = (await dl(chrome.downloads.search, { id })) || [];
+  if (d && d.state === "complete" && d.exists !== false) await dl(chrome.downloads.removeFile, id);
+  await dl(chrome.downloads.erase, { id });
+}
+
 async function badge() {
   const on = await enabled();
   await chrome.action.setBadgeText({ text: on ? "" : "off" });
@@ -77,13 +96,13 @@ chrome.downloads.onCreated.addListener(async (item) => {
     return;
   }
   if (item.state !== "in_progress") return;
+  // Hold Chrome's own copy still while the app is asked, so a small file cannot finish first.
+  await dl(chrome.downloads.pause, item.id);
   const ok = await sendToApp(url, item.referrer, await cookieHeader(url));
   if (ok) {
-    chrome.downloads.cancel(item.id, () => {
-      void chrome.runtime.lastError;
-      chrome.downloads.erase({ id: item.id });
-    });
+    await dropFromChrome(item.id);
   } else {
+    await dl(chrome.downloads.resume, item.id);
     await keepInChrome(item);
   }
 });
